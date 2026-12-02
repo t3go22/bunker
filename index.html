@@ -495,8 +495,7 @@ async function dbSaveRoom(code, state, isNew = false) {
       headers: {
         'apikey': SUPABASE_KEY,
         'Authorization': `Bearer ${SUPABASE_KEY}`,
-        'Content-Type': 'application/json',
-        'Prefer': 'return=minimal'
+        'Content-Type': 'text/plain'
       },
       body: JSON.stringify(body)
     });
@@ -507,6 +506,7 @@ async function dbSaveRoom(code, state, isNew = false) {
     isSaving = false;
   }
 }
+
 
 async function createRoom() {
   const nick = document.getElementById('nickInput').value.trim() || 'Хост';
