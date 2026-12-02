@@ -224,6 +224,26 @@
     box-shadow: 0 0 16px rgba(229, 62, 62, 0.4);
   }
 
+    .editor-modal {
+    position: fixed; inset: 0; background: rgba(10, 12, 18, 0.96);
+    display: none; align-items: center; justify-content: center; z-index: 2000; padding: 20px;
+  }
+  .editor-box {
+    background: var(--card-bg); border: 1px solid var(--border); border-top: 4px solid #4299e1;
+    border-radius: 14px; padding: 24px; max-width: 750px; width: 100%; max-height: 90vh;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .editor-header { display: flex; justify-content: space-between; align-items: center; }
+  .editor-header h2 { color: #63b3ed; font-size: 1.3rem; }
+  .editor-textarea {
+    width: 100%; height: 320px; background: #12141a; color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px; padding: 12px;
+    font-size: 0.95rem; line-height: 1.5; resize: vertical; outline: none; font-family: inherit;
+  }
+  .editor-textarea:focus { border-color: #4299e1; }
+  .editor-hint { font-size: 0.85rem; color: var(--muted); }
+  .editor-footer { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; }
+
 </style>
 </head>
 <body>
@@ -238,6 +258,32 @@
     <div class="join-row">
       <input type="text" id="roomCodeInput" placeholder="КОД" maxlength="6" />
       <button class="secondary" style="white-space: nowrap;" onclick="joinRoom()">Войти →</button>
+    </div>
+        <button class="secondary" style="margin-top: 6px; border-color: #2b6cb0; color: #90cdf4;" onclick="openPackEditor()">🛠 Конструктор паков (свои карточки)</button>
+  </div>
+</div>
+
+<div class="editor-modal" id="editorModal">
+  <div class="editor-box">
+    <div class="editor-header">
+      <h2>🛠 Конструктор паков</h2>
+      <button class="secondary" onclick="closePackEditor()">✕ Закрыть</button>
+    </div>
+    <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+      <label style="font-size: 0.9rem; color: var(--muted);">Категория:</label>
+      <select id="editorCategorySelect" onchange="loadEditorCategory()" style="flex: 1; min-width: 220px;"></select>
+      <span id="editorCountBadge" class="seats-badge">Карточек: 0</span>
+    </div>
+    <div class="editor-hint" id="editorHintText">Каждая карточка пишется с новой строки. Пустые строки игнорируются.</div>
+    <textarea class="editor-textarea" id="editorTextarea" oninput="updateEditorCount()"></textarea>
+    <div class="editor-footer">
+      <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+        <button class="secondary" onclick="exportPackJson()">📤 Скачать .json</button>
+        <button class="secondary" onclick="document.getElementById('importFileInput').click()">📥 Загрузить .json</button>
+        <input type="file" id="importFileInput" accept=".json" style="display:none" onchange="importPackJson(event)" />
+        <button class="exile-btn" onclick="resetPackToDefault()">🔄 Сбросить</button>
+      </div>
+      <button class="primary" style="background: #2f855a; border-color: #2f855a;" onclick="saveEditorCategory()">💾 Сохранить и применить</button>
     </div>
   </div>
 </div>
@@ -429,7 +475,129 @@ const PACK = {
   ],
 
 };
+  
+const DEFAULT_PACK = JSON.parse(JSON.stringify(PACK));
+try {
+  const savedCustomPack = localStorage.getItem('bunker_custom_pack');
+  if (savedCustomPack) {
+    Object.assign(PACK, JSON.parse(savedCustomPack));
+  }
+} catch (e) {}
 
+const EDITOR_SECTIONS = [
+  { key: 'catastrophes', label: '🔥 Сценарии катастроф (Формат: Название | Описание)' },
+  { key: 'bunkerSize', label: '📐 Бункер: Размер и площадь' },
+  { key: 'bunkerRoom', label: '🚪 Бункер: Полезный отсек' },
+  { key: 'bunkerBroken', label: '⚠️ Бункер: Состояние / Поломка' },
+  { key: 'bunkerFeature', label: '✨ Бункер: Особенность' },
+  { key: 'biology', label: '🧬 Биология' },
+  { key: 'profession', label: '💼 Профессия' },
+  { key: 'health', label: '❤️ Здоровье' },
+  { key: 'baggage', label: '🎒 Багаж' },
+  { key: 'hobby', label: '🎨 Хобби' },
+  { key: 'phobia', label: '😱 Фобия' },
+  { key: 'fact', label: '📜 Факт' },
+  { key: 'actions', label: '⚡ Карты действий' }
+];
+
+let currentEditorKey = 'profession';
+
+function openPackEditor() {
+  const sel = document.getElementById('editorCategorySelect');
+  sel.innerHTML = '';
+  EDITOR_SECTIONS.forEach(s => {
+    const opt = document.createElement('option');
+    opt.value = s.key;
+    opt.textContent = s.label;
+    sel.appendChild(opt);
+  });
+  sel.value = currentEditorKey;
+  loadEditorCategory();
+  document.getElementById('editorModal').style.display = 'flex';
+}
+
+function closePackEditor() {
+  document.getElementById('editorModal').style.display = 'none';
+}
+
+function loadEditorCategory() {
+  currentEditorKey = document.getElementById('editorCategorySelect').value;
+  const ta = document.getElementById('editorTextarea');
+  const hint = document.getElementById('editorHintText');
+
+  if (currentEditorKey === 'catastrophes') {
+    hint.textContent = 'Каждый сценарий с новой строки в формате: Название сценария | Полный текст описания';
+    ta.value = PACK.catastrophes.map(c => `${c.title} | ${c.text}`).join('\n');
+  } else {
+    hint.textContent = 'Каждая карточка пишется с новой строки. Пустые строки автоматически убираются.';
+    ta.value = (PACK[currentEditorKey] || []).join('\n');
+  }
+  updateEditorCount();
+}
+
+function updateEditorCount() {
+  const lines = document.getElementById('editorTextarea').value.split('\n').map(l => l.trim()).filter(Boolean);
+  document.getElementById('editorCountBadge').textContent = `Карточек: ${lines.length}`;
+}
+
+function saveEditorCategory() {
+  const lines = document.getElementById('editorTextarea').value.split('\n').map(l => l.trim()).filter(Boolean);
+  if (lines.length < 2) return alert('Добавь хотя бы 2 карточки в категорию!');
+
+  if (currentEditorKey === 'catastrophes') {
+    PACK.catastrophes = lines.map(line => {
+      const parts = line.split('|');
+      return {
+        title: (parts[0] || 'Сценарий').trim(),
+        text: (parts.slice(1).join('|') || parts[0]).trim()
+      };
+    });
+  } else {
+    PACK[currentEditorKey] = lines;
+  }
+
+  localStorage.setItem('bunker_custom_pack', JSON.stringify(PACK));
+  alert('✅ Категория сохранена! Теперь при создании комнаты игра будет использовать твой обновлённый пак.');
+}
+
+function exportPackJson() {
+  const blob = new Blob([JSON.stringify(PACK, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'bunker-custom-pack.json';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function importPackJson(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const parsed = JSON.parse(e.target.result);
+      if (!parsed.profession || !parsed.biology) return alert('Неверный формат файла пака!');
+      Object.assign(PACK, parsed);
+      localStorage.setItem('bunker_custom_pack', JSON.stringify(PACK));
+      loadEditorCategory();
+      alert('✅ Пак успешно загружен из файла!');
+    } catch (err) {
+      alert('Ошибка чтения JSON-файла!');
+    }
+  };
+  reader.readAsText(file);
+}
+
+function resetPackToDefault() {
+  if (!confirm('Вернуть все карточки к исходному авторскому паку?')) return;
+  Object.assign(PACK, JSON.parse(JSON.stringify(DEFAULT_PACK)));
+  localStorage.removeItem('bunker_custom_pack');
+  loadEditorCategory();
+  alert('🔄 Исходный пак восстановлен.');
+}
+
+  
 const CATEGORIES = [
   { key: 'biology', label: 'Биология' },
   { key: 'profession', label: 'Профессия' },
