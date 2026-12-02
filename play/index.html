@@ -274,28 +274,22 @@
   <div class="lobby-box" id="lobbyBox">
     <a href="../" style="color: #90cdf4; text-decoration: none; font-size: 0.88rem; align-self: flex-start;">← На главную портала</a>
     <h2>☢️ БУНКЕР ОНЛАЙН</h2>
-
-    <div class="lobby-tabs">
-      <button class="lobby-tab active" id="tabPlayBtn" onclick="switchLobbyTab('play')">🎮 Вход в игру</button>
-      <button class="lobby-tab" id="tabDbBtn" onclick="switchLobbyTab('db')">🗂 База карточек</button>
+    <p style="color: var(--muted); font-size: 0.9rem;">Введи свой никнейм, чтобы создать комнату или войти по коду друга</p>
+    <input type="text" id="nickInput" placeholder="Твой никнейм (например, Ультрамарин)" maxlength="18" />
+    <select id="presetSelect" onchange="switchPresetPack()" style="width: 100%; padding: 10px 12px; font-size: 0.95rem; background: #14171f; border-color: #4a5568;">
+      <option value="multiverse">🎭 Пак: Мультивселенная (Авторский)</option>
+      <option value="classic">☢️ Пак: Классический выживач (Реализм)</option>
+      <option value="custom">🛠 Пак: Мой сохранённый (из Конструктора)</option>
+    </select>
+    <button class="primary" style="padding: 12px;" onclick="createRoom()">🚀 Создать новую комнату (Хост)</button>
+    <div class="lobby-divider">— ИЛИ ВОЙТИ В ГОТОВУЮ —</div>
+    <div class="join-row">
+      <input type="text" id="roomCodeInput" placeholder="КОД" maxlength="6" />
+      <button class="secondary" style="white-space: nowrap;" onclick="joinRoom()">Войти →</button>
     </div>
-
-    <div id="lobbyPlaySection" style="display: flex; flex-direction: column; gap: 12px;">
-      <p style="color: var(--muted); font-size: 0.9rem;">Введи свой никнейм, чтобы создать комнату или войти по коду друга</p>
-      <input type="text" id="nickInput" placeholder="Твой никнейм (например, Ультрамарин)" maxlength="18" />
-      <select id="presetSelect" onchange="switchPresetPack(); renderCardsDatabase();" style="width: 100%; padding: 10px 12px; font-size: 0.95rem; background: #14171f; border-color: #4a5568;">
-        <option value="multiverse">🎭 Пак: Мультивселенная (Авторский)</option>
-        <option value="classic">☢️ Пак: Классический выживач (Реализм)</option>
-        <option value="custom">🛠 Пак: Мой сохранённый (из Конструктора)</option>
-      </select>
-      <button class="primary" style="padding: 12px;" onclick="createRoom()">🚀 Создать новую комнату (Хост)</button>
-      <div class="lobby-divider">— ИЛИ ВОЙТИ В ГОТОВУЮ —</div>
-      <div class="join-row">
-        <input type="text" id="roomCodeInput" placeholder="КОД" maxlength="6" />
-        <button class="secondary" style="white-space: nowrap;" onclick="joinRoom()">Войти →</button>
-      </div>
-      <button class="secondary" style="margin-top: 4px; border-color: #2b6cb0; color: #90cdf4;" onclick="openPackEditor()">🛠 Конструктор паков (свои карточки)</button>
-    </div>
+    <a href="../wiki/" style="margin-top: 6px; color: #90cdf4; text-decoration: none; font-size: 0.88rem;">🗂 База карточек и конструктор паков →</a>
+  </div>
+</div>
 
     <div id="lobbyDbSection" style="display: none; flex-direction: column; gap: 10px;">
       <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
@@ -303,31 +297,6 @@
         <span id="dbTotalBadge" class="seats-badge">Всего: 0</span>
       </div>
       <div class="cards-db-grid" id="cardsDbGrid"></div>
-    </div>
-  </div>
-</div>
-
-<div class="editor-modal" id="editorModal">
-  <div class="editor-box">
-    <div class="editor-header">
-      <h2>🛠 Конструктор паков</h2>
-      <button class="secondary" onclick="closePackEditor()">✕ Закрыть</button>
-    </div>
-    <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-      <label style="font-size: 0.9rem; color: var(--muted);">Категория:</label>
-      <select id="editorCategorySelect" onchange="loadEditorCategory()" style="flex: 1; min-width: 220px;"></select>
-      <span id="editorCountBadge" class="seats-badge">Карточек: 0</span>
-    </div>
-    <div class="editor-hint" id="editorHintText">Каждая карточка пишется с новой строки. Пустые строки игнорируются.</div>
-    <textarea class="editor-textarea" id="editorTextarea" oninput="updateEditorCount()"></textarea>
-    <div class="editor-footer">
-      <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-        <button class="secondary" onclick="exportPackJson()">📤 Скачать .json</button>
-        <button class="secondary" onclick="document.getElementById('importFileInput').click()">📥 Загрузить .json</button>
-        <input type="file" id="importFileInput" accept=".json" style="display:none" onchange="importPackJson(event)" />
-        <button class="exile-btn" onclick="resetPackToDefault()">🔄 Сбросить</button>
-      </div>
-      <button class="primary" style="background: #2f855a; border-color: #2f855a;" onclick="saveEditorCategory()">💾 Сохранить и применить</button>
     </div>
   </div>
 </div>
@@ -402,76 +371,6 @@ const EDITOR_SECTIONS = [
 
 let currentEditorKey = 'profession';
 
-function switchLobbyTab(tab) {
-  const box = document.getElementById('lobbyBox');
-  const playSec = document.getElementById('lobbyPlaySection');
-  const dbSec = document.getElementById('lobbyDbSection');
-  const playBtn = document.getElementById('tabPlayBtn');
-  const dbBtn = document.getElementById('tabDbBtn');
-
-  if (tab === 'db') {
-    box.classList.add('wide-mode');
-    playSec.style.display = 'none';
-    dbSec.style.display = 'flex';
-    playBtn.classList.remove('active');
-    dbBtn.classList.add('active');
-
-    const sel = document.getElementById('dbCategorySelect');
-    if (sel.options.length === 0) {
-      EDITOR_SECTIONS.forEach(s => {
-        const opt = document.createElement('option');
-        opt.value = s.key;
-        opt.textContent = s.label.replace(' (Формат: Название | Описание)', '');
-        sel.appendChild(opt);
-      });
-    }
-    renderCardsDatabase();
-  } else {
-    box.classList.remove('wide-mode');
-    playSec.style.display = 'flex';
-    dbSec.style.display = 'none';
-    playBtn.classList.add('active');
-    dbBtn.classList.remove('active');
-  }
-}
-
-function renderCardsDatabase() {
-  const sel = document.getElementById('dbCategorySelect');
-  if (!sel || !sel.value) return;
-  const key = sel.value;
-  const grid = document.getElementById('cardsDbGrid');
-  const badge = document.getElementById('dbTotalBadge');
-  const items = PACK[key] || [];
-
-  badge.textContent = `Карточек: ${items.length}`;
-  grid.innerHTML = '';
-
-  items.forEach((item, idx) => {
-    const div = document.createElement('div');
-    div.className = 'db-item-card';
-    if (key === 'catastrophes') {
-      div.innerHTML = `<span class="db-item-title">#${idx + 1}. ${item.title}</span>${item.text}`;
-    } else {
-      div.textContent = item;
-    }
-    grid.appendChild(div);
-  });
-}
-
-function openPackEditor() {
-  const sel = document.getElementById('editorCategorySelect');
-  sel.innerHTML = '';
-  EDITOR_SECTIONS.forEach(s => {
-    const opt = document.createElement('option');
-    opt.value = s.key;
-    opt.textContent = s.label;
-    sel.appendChild(opt);
-  });
-  sel.value = currentEditorKey;
-  loadEditorCategory();
-  document.getElementById('editorModal').style.display = 'flex';
-}
-
 function closePackEditor() {
   document.getElementById('editorModal').style.display = 'none';
 }
@@ -494,27 +393,6 @@ function loadEditorCategory() {
 function updateEditorCount() {
   const lines = document.getElementById('editorTextarea').value.split('\n').map(l => l.trim()).filter(Boolean);
   document.getElementById('editorCountBadge').textContent = `Карточек: ${lines.length}`;
-}
-
-function saveEditorCategory() {
-  const lines = document.getElementById('editorTextarea').value.split('\n').map(l => l.trim()).filter(Boolean);
-  if (lines.length < 2) return alert('Добавь хотя бы 2 карточки в категорию!');
-
-  if (currentEditorKey === 'catastrophes') {
-    PACK.catastrophes = lines.map(line => {
-      const parts = line.split('|');
-      return {
-        title: (parts[0] || 'Сценарий').trim(),
-        text: (parts.slice(1).join('|') || parts[0]).trim()
-      };
-    });
-  } else {
-    PACK[currentEditorKey] = lines;
-  }
-
-  localStorage.setItem('bunker_custom_pack', JSON.stringify(PACK));
-  document.getElementById('presetSelect').value = 'custom';
-  alert('✅ Категория сохранена! Теперь при создании комнаты игра будет использовать твой обновлённый пак.');
 }
 
 function exportPackJson() {
