@@ -961,6 +961,40 @@ function toggleExile(uid) {
     }
   });
 }
+function applyVoteOutcome(state) {
+  const phase = PHASES[state.phaseIdx || 0];
+  if (phase.id === 'v1') return; // В 1-м раунде изгнание только по решению хоста
+
+  const votesObj = state.votes || {};
+  const counts = {};
+  let max = 0;
+  Object.values(votesObj).forEach(targetId => {
+    counts[targetId] = (counts[targetId] || 0) + 1;
+    if (counts[targetId] > max) max = counts[targetId];
+  });
+
+  if (max === 0) return;
+  const leaders = Object.keys(counts).filter(uid => counts[uid] === max);
+
+  // Если лидер один (нет ничьей) — изгоняем автоматически
+  if (leaders.length === 1 && state.players[leaders[0]]) {
+    state.players[leaders[0]].exiled = true;
+
+    const list = getSortedPlayers(state);
+    const alive = list.filter(pl => !pl.exiled).length;
+    const seats = Math.floor(list.length / 2);
+    if (alive === seats && list.length >= 4) {
+      state.phaseIdx = PHASES.length - 1;
+      list.forEach(pl => {
+        if (!pl.exiled && pl.stats) {
+          CATEGORIES.forEach(c => pl.stats[c.key].revealed = true);
+          pl.action.revealed = true;
+        }
+      });
+    }
+  }
+}
+
 function castVote(targetUid) {
   if (!roomData) return;
   const phase = PHASES[roomData.phaseIdx || 0];
@@ -981,6 +1015,7 @@ function castVote(targetUid) {
     const votedAliveCount = alivePlayers.filter(p => votes[p.uid]).length;
     if (alivePlayers.length > 0 && votedAliveCount >= alivePlayers.length) {
       state.votesRevealed = true;
+      applyVoteOutcome(state);
     }
   });
 }
@@ -989,6 +1024,15 @@ function revealVotesNow() {
   if (!isHost()) return;
   mutateState(state => {
     state.votesRevealed = true;
+    applyVoteOutcome(state);
+  });
+}
+
+function resetVotes() {
+  if (!isHost()) return;
+  mutateState(state => {
+    state.votes = {};
+    state.votesRevealed = false;
   });
 }
 
