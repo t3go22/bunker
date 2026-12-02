@@ -206,7 +206,24 @@
     border: 2px solid #48bb78;
     box-shadow: 0 0 12px rgba(72, 187, 120, 0.35);
   }
-  
+    .vote-btn {
+    width: 100%; margin-top: 6px; padding: 8px;
+    background: #2d3748; border: 1px solid #4a5568; color: #e2e8f0;
+  }
+  .vote-btn:hover { background: #4a5568; }
+  .vote-btn.my-choice {
+    background: #742a2a; border-color: #e53e3e; color: #fed7d7;
+    box-shadow: 0 0 10px rgba(229, 62, 62, 0.35);
+  }
+  .votes-result-badge {
+    margin-top: 6px; padding: 7px 10px; border-radius: 6px; text-align: center;
+    background: #2b1d20; border: 1px solid #742a2a; color: #feb2b2; font-weight: bold; font-size: 0.9rem;
+  }
+  .player-card.most-voted {
+    border: 2px solid #e53e3e;
+    box-shadow: 0 0 16px rgba(229, 62, 62, 0.4);
+  }
+
 </style>
 </head>
 <body>
@@ -795,6 +812,8 @@ function handleTurnButton() {
         state.isPaused = false;
         state.pausedRemaining = 60;
         state.pauseVotes = {};
+        state.votes = {};
+        state.votesRevealed = false;
         freshList.forEach(p => p.openedThisRound = 0);
       } else {
         state.turnsDoneInRound = doneCount;
@@ -823,6 +842,9 @@ function nextPhase() {
     state.isPaused = false;
     state.pausedRemaining = 60;
     state.pauseVotes = {};
+    state.votes = {};
+    state.votesRevealed = false;
+
 
     list.forEach(p => {
       p.openedThisRound = 0;
@@ -939,6 +961,42 @@ function toggleExile(uid) {
     }
   });
 }
+function castVote(targetUid) {
+  if (!roomData) return;
+  const phase = PHASES[roomData.phaseIdx || 0];
+  if (!phase.id.startsWith('v') || roomData.votesRevealed) return;
+  const me = roomData.players[myId];
+  if (!me || me.exiled) return;
+
+  mutateState(state => {
+    const votes = state.votes || {};
+    if (votes[myId] === targetUid) {
+      delete votes[myId];
+    } else {
+      votes[myId] = targetUid;
+    }
+    state.votes = votes;
+
+    const alivePlayers = getSortedPlayers(state).filter(p => !p.exiled);
+    const votedAliveCount = alivePlayers.filter(p => votes[p.uid]).length;
+    if (alivePlayers.length > 0 && votedAliveCount >= alivePlayers.length) {
+      state.votesRevealed = true;
+    }
+  });
+}
+
+function revealVotesNow() {
+  if (!isHost()) return;
+  mutateState(state => {
+    state.votesRevealed = true;
+  });
+}
+
+function exileTopVoted(targetUid) {
+  if (!isHost()) return;
+  toggleExile(targetUid);
+}
+
 function renderAll() {
   const host = isHost();
   document.querySelectorAll('.host-only').forEach(el => el.style.display = host ? '' : 'none');
@@ -962,31 +1020,49 @@ function renderAll() {
   });
 
   const phase = PHASES[roomData.phaseIdx || 0];
+  const isVotePhase = phase.id.startsWith('v');
+  const votesObj = roomData.votes || {};
+  const list = getSortedPlayers();
+  const aliveList = list.filter(p => !p.exiled);
+  const votedCount = aliveList.filter(p => votesObj[p.uid]).length;
+
   const step = roomData.turnStep || 'pick';
-  const stepHint = phase.limit > 0
-    ? (step === 'pick' ? ' [Этап 1/2: Выбор карт — 60с]' : ' [Этап 2/2: Речь и обоснование — 30с]')
-    : '';
+  let stepHint = '';
+  if (phase.limit > 0) {
+    stepHint = step === 'pick' ? ' [Этап 1/2: Выбор карт — 60с]' : ' [Этап 2/2: Речь и обоснование — 30с]';
+  } else if (isVotePhase) {
+    stepHint = roomData.votesRevealed ? ' [Итоги вскрыты!]' : ` [Проголосовало: ${votedCount}/${aliveList.length}]`;
+  }
+
   document.getElementById('phaseTitle').textContent = phase.title + stepHint;
   document.getElementById('phaseDesc').textContent = phase.desc;
   document.getElementById('nextPhaseBtn').style.display = host ? '' : 'none';
   document.querySelector('button[onclick="prevPhase()"]').style.display = host ? '' : 'none';
   document.getElementById('timerStartBtn').style.display = host ? '' : 'none';
 
-  const list = getSortedPlayers();
   const seats = Math.max(1, Math.floor(list.length / 2));
-  const alive = list.filter(p => !p.exiled).length;
+  const alive = aliveList.length;
   const badge = document.getElementById('seatsCounter');
   badge.textContent = `Мест: ${seats} | В игре: ${alive}`;
   badge.className = alive <= seats ? 'seats-badge done' : 'seats-badge';
+
+  const voteCounts = {};
+  let maxVotes = 0;
+  if (isVotePhase && roomData.votesRevealed) {
+    Object.values(votesObj).forEach(targetId => {
+      voteCounts[targetId] = (voteCounts[targetId] || 0) + 1;
+      if (voteCounts[targetId] > maxVotes) maxVotes = voteCounts[targetId];
+    });
+  }
 
   const activePlayer = list[roomData.activeTurnIdx || 0];
   const isMyTurn = activePlayer && activePlayer.uid === myId;
   const canControlTurn = phase.limit > 0 && (host || isMyTurn);
   const turnBtn = document.getElementById('endTurnBtn');
-  turnBtn.setAttribute('onclick', 'handleTurnButton()');
 
   if (canControlTurn) {
     turnBtn.style.display = 'inline-block';
+    turnBtn.setAttribute('onclick', 'handleTurnButton()');
     if (step === 'pick') {
       turnBtn.textContent = isMyTurn ? `👁 Вскрыть карты (${pendingPicks.length}/${phase.limit}) → Речь 30с` : '👁 Вскрыть карты (Хост)';
       turnBtn.style.background = '#2f855a';
@@ -994,18 +1070,28 @@ function renderAll() {
       turnBtn.textContent = '⏭ Завершить ход';
       turnBtn.style.background = '#2b6cb0';
     }
+  } else if (isVotePhase && host && !roomData.votesRevealed) {
+    turnBtn.style.display = 'inline-block';
+    turnBtn.setAttribute('onclick', 'revealVotesNow()');
+    turnBtn.textContent = `📊 Вскрыть итоги (${votedCount}/${aliveList.length})`;
+    turnBtn.style.background = '#c53030';
   } else {
     turnBtn.style.display = 'none';
   }
 
   const grid = document.getElementById('playersGrid');
   grid.innerHTML = '';
+  const mePlayer = roomData.players[myId];
+  const canIVote = isVotePhase && !roomData.votesRevealed && mePlayer && !mePlayer.exiled;
 
   list.forEach((p, idx) => {
     const isMe = p.uid === myId;
     const isTurn = !p.exiled && phase.limit > 0 && idx === (roomData.activeTurnIdx || 0);
+    const pVotes = voteCounts[p.uid] || 0;
+    const isMostVoted = isVotePhase && roomData.votesRevealed && maxVotes > 0 && pVotes === maxVotes && !p.exiled;
+
     const card = document.createElement('div');
-    card.className = `player-card ${p.exiled ? 'exiled' : ''} ${isTurn ? 'active-turn' : ''}`;
+    card.className = `player-card ${p.exiled ? 'exiled' : ''} ${isTurn ? 'active-turn' : ''} ${isMostVoted ? 'most-voted' : ''}`;
 
     let statsHtml = '';
     if (!p.stats) {
@@ -1059,19 +1145,35 @@ function renderAll() {
       `;
     }
 
+    let voteHtml = '';
+    if (isVotePhase && !p.exiled) {
+      if (!roomData.votesRevealed && canIVote) {
+        const votedForHim = votesObj[myId] === p.uid;
+        voteHtml = `
+          <button class="vote-btn ${votedForHim ? 'my-choice' : ''}" onclick="castVote('${p.uid}')">
+            ${votedForHim ? '🎯 Ваш голос против (отменить)' : '🗳 Голосовать против'}
+          </button>
+        `;
+      } else if (roomData.votesRevealed) {
+        voteHtml = `<div class="votes-result-badge">Голосов против: ${pVotes} ${isMostVoted ? '💀' : ''}</div>`;
+      }
+    }
+
     const meBadge = isMe ? `<span class="me-badge">ВЫ</span>` : '';
     const turnBadge = isTurn ? `<span class="turn-badge">${step === 'pick' ? '🤔 ВЫБИРАЕТ' : '🎤 ГОВОРИТ'}</span>` : '';
+    const votedDot = (isVotePhase && !roomData.votesRevealed && votesObj[p.uid] && !p.exiled) ? `<span class="round-badge done">✓</span>` : '';
     const exileBtn = host ? `<button class="exile-btn" onclick="toggleExile('${p.uid}')">${p.exiled ? 'Вернуть' : 'Изгнать'}</button>` : '';
 
     card.innerHTML = `
       <div class="player-header">
         <span style="font-weight: bold; font-size: 1.05rem;">${p.name}</span>
         <div style="display:flex; gap:5px; align-items:center;">
-          ${meBadge}${turnBadge}${exileBtn}
+          ${meBadge}${turnBadge}${votedDot}${exileBtn}
         </div>
       </div>
       ${statsHtml}
       ${actionHtml}
+      ${voteHtml}
     `;
     grid.appendChild(card);
   });
