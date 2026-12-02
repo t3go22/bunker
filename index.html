@@ -495,18 +495,8 @@ const PEER_CONFIG = {
   debug: 2,
   config: {
     iceServers: [
-      { urls: 'stun:://google.com' },
-      { urls: 'stun:://twilio.com' },
-      {
-        urls: 'turn:openrelay.metered.ca:80',
-        username: 'openrelayproject',
-        credential: 'openrelayproject'
-      },
-      {
-        urls: 'turn:openrelay.metered.ca:443',
-        username: 'openrelayproject',
-        credential: 'openrelayproject'
-      }
+      { urls: 'stun:stun.ekiga.net' },
+      { urls: 'stun:://ideasip.com' }
     ]
   }
 };
