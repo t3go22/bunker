@@ -491,14 +491,34 @@ function sendActionToHost(actionObj) {
   }
 }
 
+const PEER_CONFIG = {
+  debug: 2,
+  config: {
+    iceServers: [
+      { urls: 'stun:://google.com' },
+      { urls: 'stun:://twilio.com' },
+      {
+        urls: 'turn:openrelay.metered.ca:80',
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
+      },
+      {
+        urls: 'turn:openrelay.metered.ca:443',
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
+      }
+    ]
+  }
+};
+
 function createRoom() {
-  if (typeof Peer === 'undefined') return alert('Файл peerjs.min.js не подключён! Проверь Шаг 1.');
+  if (typeof Peer === 'undefined') return alert('Файл peerjs.min.js не подключён!');
   const nick = document.getElementById('nickInput').value.trim() || 'Хост';
   localStorage.setItem('bunker_nick', nick);
   roomCode = Math.random().toString(36).substring(2, 6).toUpperCase();
   amIHost = true;
 
-  peer = new Peer('BUNKER-GAME-' + roomCode);
+  peer = new Peer('BUNKER-GAME-' + roomCode, PEER_CONFIG);
   peer.on('open', () => {
     const initBunker = {};
     BUNKER_TYPES.forEach(t => {
@@ -546,11 +566,11 @@ function createRoom() {
     });
   });
 
-  peer.on('error', err => alert('Ошибка создания комнаты: ' + err.type));
+  peer.on('error', err => alert('Ошибка хоста: ' + err.type));
 }
 
 function joinRoom() {
-  if (typeof Peer === 'undefined') return alert('Файл peerjs.min.js не подключён! Проверь Шаг 1.');
+  if (typeof Peer === 'undefined') return alert('Файл peerjs.min.js не подключён!');
   const nick = document.getElementById('nickInput').value.trim() || 'Игрок';
   const code = document.getElementById('roomCodeInput').value.trim().toUpperCase();
   if (!code) return alert('Введи код комнаты!');
@@ -558,10 +578,24 @@ function joinRoom() {
   roomCode = code;
   amIHost = false;
 
-  peer = new Peer();
+  const joinBtn = document.querySelector('button[onclick="joinRoom()"]');
+  joinBtn.textContent = 'Подключение...';
+  joinBtn.disabled = true;
+
+  peer = new Peer(PEER_CONFIG);
   peer.on('open', () => {
     hostConn = peer.connect('BUNKER-GAME-' + roomCode, { reliable: true });
+
+    const timeout = setTimeout(() => {
+      if (!hostConn.open) {
+        joinBtn.textContent = 'Войти →';
+        joinBtn.disabled = false;
+        alert('Таймаут подключения к хосту. Убедись, что вкладка хоста открыта и код верный.');
+      }
+    }, 8000);
+
     hostConn.on('open', () => {
+      clearTimeout(timeout);
       hostConn.send({ type: 'JOIN', uid: myId, name: nick });
       enterGameScreen(roomCode);
     });
@@ -572,8 +606,14 @@ function joinRoom() {
       }
     });
     hostConn.on('close', () => alert('Хост закрыл комнату или потеряно соединение.'));
+    hostConn.on('error', err => alert('Ошибка канала: ' + err));
   });
-  peer.on('error', err => alert('Не удалось подключиться к комнате ' + roomCode + '. Проверь код!'));
+
+  peer.on('error', err => {
+    joinBtn.textContent = 'Войти →';
+    joinBtn.disabled = false;
+    alert('Ошибка подключения (' + err.type + '). Проверь код комнаты!');
+  });
 }
 
 function enterGameScreen(code) {
