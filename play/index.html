@@ -302,7 +302,7 @@
 </div>
 
 <header>
-  <h1>☢️ БУНКЕР: МУЛЬТИВСЕЛЕННАЯ</h1>
+  <h1 onclick="leaveRoomToHome()" title="Выйти из комнаты на главную страницу" style="cursor: pointer; transition: opacity 0.15s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">☢️ БУНКЕР: МУЛЬТИВСЕЛЕННАЯ</h1>
   <div class="controls">
     <div class="room-badge" id="roomBadge" title="Нажми, чтобы скопировать ссылку для друзей" onclick="copyInviteLink()">📋 Код: ----</div>
     <div class="seats-badge" id="seatsCounter">Мест: 0 | В игре: 0</div>
@@ -489,6 +489,25 @@ function shuffle(array) {
     [arr[i], arr[j]] = [arr[j], arr[i]];
   }
   return arr;
+}
+
+async function leaveRoomToHome() {
+  if (!confirm('Покинуть текущую комнату и вернуться на главную страницу портала?')) return;
+
+  if (syncInterval) clearInterval(syncInterval);
+  if (localTimerInterval) clearInterval(localTimerInterval);
+
+  if (roomCode && roomData && roomData.players && roomData.players[myId]) {
+    try {
+      const fresh = await dbGetRoom(roomCode);
+      if (fresh && fresh.players && fresh.players[myId]) {
+        delete fresh.players[myId];
+        await dbSaveRoom(roomCode, fresh, false);
+      }
+    } catch (e) {}
+  }
+
+  window.location.href = '../';
 }
 
 function copyInviteLink() {
