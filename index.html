@@ -4,7 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Бункер: Кастомный Пак</title>
-<script src="peerjs.min.js"></script>
 <style>
   :root {
     --bg: #12141a;
@@ -426,6 +425,9 @@ const BUNKER_TYPES = [
   { key: 'bunkerFeature', label: 'Особенность' }
 ];
 
+const SUPABASE_URL = 'https://' + 'uwdyohfwcgbmasblizml' + '.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_uYUfcvdQ05bTHyYX-CkvpQ_Cu2Mnr4j';
+
 const PHASES = [
   { id: 'lobby', title: 'Ожидание игроков в лобби', desc: 'Скиньте код или ссылку друзьям. Когда все зайдут, Хост нажимает «🎲 Новая раздача»!', limit: 0, onlyFirstTwo: false },
   { id: 'r1', title: 'Раунд 1: Знакомство', desc: 'В свой ход откройте 1 карту на выбор: только БИОЛОГИЮ или ПРОФЕССИЮ.', limit: 1, onlyFirstTwo: true },
@@ -441,12 +443,10 @@ const PHASES = [
 let myId = localStorage.getItem('bunker_uid') || ('u_' + Math.random().toString(36).substr(2, 9));
 localStorage.setItem('bunker_uid', myId);
 let roomCode = '';
-let peer = null;
-let hostConn = null;
-let clientConns = [];
-let amIHost = false;
 let roomData = null;
+let syncInterval = null;
 let localTimerInterval = null;
+let isSaving = false;
 
 const urlParams = new URLSearchParams(window.location.search);
 if (urlParams.get('room')) {
@@ -475,58 +475,54 @@ function copyInviteLink() {
   });
 }
 
-function broadcastState() {
-  if (!amIHost || !roomData) return;
-  renderAll();
-  clientConns.forEach(c => {
-    if (c.open) c.send({ type: 'STATE', state: roomData });
+async function dbGetRoom(code) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rooms?code=eq.${code}&select=data`, {
+    headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
   });
+  if (!res.ok) throw new Error('Ошибка сети: ' + res.status);
+  const rows = await res.json();
+  return rows.length ? rows[0].data : null;
 }
 
-function sendActionToHost(actionObj) {
-  if (amIHost) {
-    handleHostAction(actionObj);
-  } else if (hostConn && hostConn.open) {
-    hostConn.send({ type: 'ACTION', action: actionObj });
-  }
-}
-
-const PEER_CONFIG = {
-  debug: 2,
-  config: {
-    iceServers: [
-      { urls: 'stun:' + '://google.com' + ':19302' },
-      { urls: 'stun:' + '://twilio.com' + ':3478' },
-      {
-        urls: 'turn:' + 'openrelay.metered.ca' + ':80',
-        username: 'openrelayproject',
-        credential: 'openrelayproject'
+async function dbSaveRoom(code, state, isNew = false) {
+  isSaving = true;
+  try {
+    const url = isNew ? `${SUPABASE_URL}/rest/v1/rooms` : `${SUPABASE_URL}/rest/v1/rooms?code=eq.${code}`;
+    const method = isNew ? 'POST' : 'PATCH';
+    const body = isNew ? { code, data: state } : { data: state, updated_at: new Date().toISOString() };
+    const res = await fetch(url, {
+      method,
+      headers: {
+        'apikey': SUPABASE_KEY,
+        'Authorization': `Bearer ${SUPABASE_KEY}`,
+        'Content-Type': 'application/json',
+        'Prefer': 'return=minimal'
       },
-      {
-        urls: 'turn:' + 'openrelay.metered.ca' + ':443',
-        username: 'openrelayproject',
-        credential: 'openrelayproject'
-      }
-    ]
+      body: JSON.stringify(body)
+    });
+    if (!res.ok) throw new Error('Ошибка сохранения: ' + res.status);
+    roomData = state;
+    renderAll();
+  } finally {
+    isSaving = false;
   }
-};
+}
 
-
-function createRoom() {
-  if (typeof Peer === 'undefined') return alert('Файл peerjs.min.js не подключён!');
+async function createRoom() {
   const nick = document.getElementById('nickInput').value.trim() || 'Хост';
   localStorage.setItem('bunker_nick', nick);
-  roomCode = Math.random().toString(36).substring(2, 6).toUpperCase();
-  amIHost = true;
+  const btn = document.querySelector('button[onclick="createRoom()"]');
+  btn.textContent = 'Создание...';
+  btn.disabled = true;
 
-  peer = new Peer('BUNKER-GAME-' + roomCode, PEER_CONFIG);
-  peer.on('open', () => {
+  try {
+    roomCode = Math.random().toString(36).substring(2, 6).toUpperCase();
     const initBunker = {};
     BUNKER_TYPES.forEach(t => {
       const list = PACK[t.key];
       initBunker[t.key] = list[Math.floor(Math.random() * list.length)];
     });
-    roomData = {
+    const initialState = {
       hostId: myId,
       catIndex: 0,
       bunker: initBunker,
@@ -541,93 +537,74 @@ function createRoom() {
         [myId]: { uid: myId, name: nick, order: 0, exiled: false, openedThisRound: 0, stats: null, action: null }
       }
     };
+    await dbSaveRoom(roomCode, initialState, true);
     enterGameScreen(roomCode);
-    broadcastState();
-  });
-
-  peer.on('connection', conn => {
-    clientConns.push(conn);
-    conn.on('data', msg => {
-      if (msg.type === 'JOIN') {
-        if (!roomData.players[msg.uid]) {
-          const nextOrder = Object.keys(roomData.players).length;
-          roomData.players[msg.uid] = {
-            uid: msg.uid, name: msg.name, order: nextOrder, exiled: false, openedThisRound: 0, stats: null, action: null
-          };
-        } else {
-          roomData.players[msg.uid].name = msg.name;
-        }
-        broadcastState();
-      } else if (msg.type === 'ACTION') {
-        handleHostAction(msg.action);
-      }
-    });
-    conn.on('close', () => {
-      clientConns = clientConns.filter(c => c !== conn);
-    });
-  });
-
-  peer.on('error', err => alert('Ошибка хоста: ' + err.type));
+  } catch (e) {
+    btn.textContent = '🚀 Создать новую комнату (Хост)';
+    btn.disabled = false;
+    alert('Не удалось создать комнату: ' + e.message);
+  }
 }
 
-function joinRoom() {
-  if (typeof Peer === 'undefined') return alert('Файл peerjs.min.js не подключён!');
+async function joinRoom() {
   const nick = document.getElementById('nickInput').value.trim() || 'Игрок';
   const code = document.getElementById('roomCodeInput').value.trim().toUpperCase();
   if (!code) return alert('Введи код комнаты!');
   localStorage.setItem('bunker_nick', nick);
-  roomCode = code;
-  amIHost = false;
 
-  const joinBtn = document.querySelector('button[onclick="joinRoom()"]');
-  joinBtn.textContent = 'Подключение...';
-  joinBtn.disabled = true;
+  const btn = document.querySelector('button[onclick="joinRoom()"]');
+  btn.textContent = 'Подключение...';
+  btn.disabled = true;
 
-  peer = new Peer(undefined, PEER_CONFIG);
-  peer.on('open', () => {
-    hostConn = peer.connect('BUNKER-GAME-' + roomCode, { reliable: true });
-
-    const timeout = setTimeout(() => {
-      if (!hostConn.open) {
-        joinBtn.textContent = 'Войти →';
-        joinBtn.disabled = false;
-        alert('Таймаут подключения к хосту. Убедись, что вкладка хоста открыта и код верный.');
-      }
-    }, 8000);
-
-    hostConn.on('open', () => {
-      clearTimeout(timeout);
-      hostConn.send({ type: 'JOIN', uid: myId, name: nick });
-      enterGameScreen(roomCode);
-    });
-    hostConn.on('data', msg => {
-      if (msg.type === 'STATE') {
-        roomData = msg.state;
-        renderAll();
-      }
-    });
-    hostConn.on('close', () => alert('Хост закрыл комнату или потеряно соединение.'));
-    hostConn.on('error', err => alert('Ошибка канала: ' + err));
-  });
-
-  peer.on('error', err => {
-    joinBtn.textContent = 'Войти →';
-    joinBtn.disabled = false;
-    alert('Ошибка подключения (' + err.type + '). Проверь код комнаты!');
-  });
+  try {
+    const state = await dbGetRoom(code);
+    if (!state) {
+      btn.textContent = 'Войти →';
+      btn.disabled = false;
+      return alert('Комната с кодом ' + code + ' не найдена!');
+    }
+    roomCode = code;
+    if (!state.players[myId]) {
+      const nextOrder = Object.keys(state.players).length;
+      state.players[myId] = {
+        uid: myId, name: nick, order: nextOrder, exiled: false, openedThisRound: 0, stats: null, action: null
+      };
+    } else {
+      state.players[myId].name = nick;
+    }
+    await dbSaveRoom(roomCode, state, false);
+    enterGameScreen(roomCode);
+  } catch (e) {
+    btn.textContent = 'Войти →';
+    btn.disabled = false;
+    alert('Ошибка входа: ' + e.message);
+  }
 }
 
 function enterGameScreen(code) {
   document.getElementById('lobbyOverlay').style.display = 'none';
   document.getElementById('roomBadge').textContent = `📋 Код: ${code} (ссылка)`;
   window.history.replaceState({}, '', `?room=${code}`);
+
+  if (!syncInterval) {
+    syncInterval = setInterval(async () => {
+      if (isSaving || !roomCode) return;
+      try {
+        const fresh = await dbGetRoom(roomCode);
+        if (fresh && JSON.stringify(fresh) !== JSON.stringify(roomData)) {
+          roomData = fresh;
+          renderAll();
+        }
+      } catch (e) {}
+    }, 1000);
+  }
   if (!localTimerInterval) {
     localTimerInterval = setInterval(updateTimerDisplay, 300);
   }
 }
 
 function isHost() {
-  return amIHost;
+  return roomData && roomData.hostId === myId;
 }
 
 function getSortedPlayers() {
@@ -643,192 +620,176 @@ function getNextAliveIdx(list, fromIdx) {
   return fromIdx;
 }
 
-function handleHostAction(act) {
-  if (!amIHost || !roomData) return;
-  const list = getSortedPlayers();
-
-  if (act.name === 'REVEAL') {
-    const p = roomData.players[act.uid];
-    const phase = PHASES[roomData.phaseIdx || 0];
-    if (!p || !p.stats || p.exiled) return;
-    const activePlayer = list[roomData.activeTurnIdx];
-    if (phase.limit > 0 && (!activePlayer || activePlayer.uid !== act.uid) && act.sender !== roomData.hostId) return;
-
-    const st = p.stats[act.key];
-    if (!st.revealed) {
-      if (phase.onlyFirstTwo && act.key !== 'biology' && act.key !== 'profession') return;
-      st.revealed = true;
-      p.openedThisRound = (p.openedThisRound || 0) + 1;
-    } else {
-      st.revealed = false;
-      p.openedThisRound = Math.max(0, (p.openedThisRound || 0) - 1);
-    }
-  } else if (act.name === 'REROLL_STAT') {
-    const p = roomData.players[act.uid];
-    if (!p || !p.stats) return;
-    const pool = PACK[act.key];
-    let next = p.stats[act.key].value;
-    while (next === p.stats[act.key].value && pool.length > 1) {
-      next = pool[Math.floor(Math.random() * pool.length)];
-    }
-    p.stats[act.key].value = next;
-  } else if (act.name === 'USE_ACTION') {
-    const p = roomData.players[act.uid];
-    if (!p || !p.action) return;
-    p.action.used = !p.action.used;
-    p.action.revealed = true;
-  } else if (act.name === 'NEXT_TURN') {
-    const phase = PHASES[roomData.phaseIdx || 0];
-    if (phase.limit === 0) return;
-    roomData.activeTurnIdx = getNextAliveIdx(list, roomData.activeTurnIdx);
-    roomData.timerEnd = Date.now() + 60000;
-    roomData.isPaused = false;
-    roomData.pausedRemaining = 60;
-    roomData.pauseVotes = {};
-  } else if (act.name === 'VOTE_PAUSE') {
-    if (!roomData.timerEnd) return;
-    const votes = roomData.pauseVotes || {};
-    if (votes[act.sender]) {
-      delete votes[act.sender];
-    } else {
-      votes[act.sender] = true;
-      if (Object.keys(votes).length >= 2) {
-        if (!roomData.isPaused) {
-          roomData.pausedRemaining = Math.max(0, Math.ceil((roomData.timerEnd - Date.now()) / 1000));
-          roomData.isPaused = true;
-        } else {
-          roomData.isPaused = false;
-          roomData.timerEnd = Date.now() + (roomData.pausedRemaining || 60) * 1000;
-        }
-        roomData.pauseVotes = {};
-      }
-    }
-  }
-  broadcastState();
+async function mutateState(mutatorFn) {
+  if (!roomCode) return;
+  const fresh = await dbGetRoom(roomCode);
+  if (!fresh) return;
+  mutatorFn(fresh);
+  await dbSaveRoom(roomCode, fresh, false);
 }
 
 function hostStartNewGame() {
   if (!isHost()) return;
-  const playersList = getSortedPlayers();
-  let nextCat = Math.floor(Math.random() * PACK.catastrophes.length);
-  if (PACK.catastrophes.length > 1 && nextCat === roomData.catIndex) {
-    nextCat = (nextCat + 1) % PACK.catastrophes.length;
-  }
+  mutateState(state => {
+    const playersList = Object.values(state.players).sort((a, b) => a.order - b.order);
+    let nextCat = Math.floor(Math.random() * PACK.catastrophes.length);
+    if (PACK.catastrophes.length > 1 && nextCat === state.catIndex) {
+      nextCat = (nextCat + 1) % PACK.catastrophes.length;
+    }
 
-  const newBunker = {};
-  BUNKER_TYPES.forEach(t => {
-    const list = PACK[t.key];
-    newBunker[t.key] = list[Math.floor(Math.random() * list.length)];
-  });
-
-  const decks = {};
-  CATEGORIES.forEach(c => decks[c.key] = shuffle(PACK[c.key]));
-  const actionDeck = shuffle(PACK.actions);
-
-  playersList.forEach((p, idx) => {
-    const stats = {};
-    CATEGORIES.forEach(c => {
-      stats[c.key] = { value: decks[c.key][idx % decks[c.key].length], revealed: false };
+    const newBunker = {};
+    BUNKER_TYPES.forEach(t => {
+      const list = PACK[t.key];
+      newBunker[t.key] = list[Math.floor(Math.random() * list.length)];
     });
-    roomData.players[p.uid] = {
-      ...p,
-      order: idx,
-      exiled: false,
-      openedThisRound: 0,
-      stats,
-      action: { value: actionDeck[idx % actionDeck.length], revealed: false, used: false }
-    };
-  });
 
-  roomData.catIndex = nextCat;
-  roomData.bunker = newBunker;
-  roomData.phaseIdx = 1;
-  roomData.roundStartIdx = 0;
-  roomData.activeTurnIdx = 0;
-  roomData.timerEnd = Date.now() + 60000;
-  roomData.isPaused = false;
-  roomData.pausedRemaining = 60;
-  roomData.pauseVotes = {};
-  broadcastState();
+    const decks = {};
+    CATEGORIES.forEach(c => decks[c.key] = shuffle(PACK[c.key]));
+    const actionDeck = shuffle(PACK.actions);
+
+    playersList.forEach((p, idx) => {
+      const stats = {};
+      CATEGORIES.forEach(c => {
+        stats[c.key] = { value: decks[c.key][idx % decks[c.key].length], revealed: false };
+      });
+      state.players[p.uid] = {
+        ...p,
+        order: idx,
+        exiled: false,
+        openedThisRound: 0,
+        stats,
+        action: { value: actionDeck[idx % actionDeck.length], revealed: false, used: false }
+      };
+    });
+
+    state.catIndex = nextCat;
+    state.bunker = newBunker;
+    state.phaseIdx = 1;
+    state.roundStartIdx = 0;
+    state.activeTurnIdx = 0;
+    state.timerEnd = Date.now() + 60000;
+    state.isPaused = false;
+    state.pausedRemaining = 60;
+    state.pauseVotes = {};
+  });
 }
 
 function hostNextCatastrophe() {
   if (!isHost()) return;
-  roomData.catIndex = ((roomData.catIndex || 0) + 1) % PACK.catastrophes.length;
-  broadcastState();
+  mutateState(state => {
+    state.catIndex = ((state.catIndex || 0) + 1) % PACK.catastrophes.length;
+  });
 }
 
 function hostGenerateBunker() {
   if (!isHost()) return;
-  BUNKER_TYPES.forEach(t => {
-    const list = PACK[t.key];
-    roomData.bunker[t.key] = list[Math.floor(Math.random() * list.length)];
+  mutateState(state => {
+    BUNKER_TYPES.forEach(t => {
+      const list = PACK[t.key];
+      state.bunker[t.key] = list[Math.floor(Math.random() * list.length)];
+    });
   });
-  broadcastState();
 }
 
 function rerollBunkerCard(key) {
   if (!isHost()) return;
-  const list = PACK[key];
-  let next = roomData.bunker[key];
-  while (next === roomData.bunker[key] && list.length > 1) {
-    next = list[Math.floor(Math.random() * list.length)];
-  }
-  roomData.bunker[key] = next;
-  broadcastState();
+  mutateState(state => {
+    const list = PACK[key];
+    let next = state.bunker[key];
+    while (next === state.bunker[key] && list.length > 1) {
+      next = list[Math.floor(Math.random() * list.length)];
+    }
+    state.bunker[key] = next;
+  });
 }
 
 function nextTurn() {
-  sendActionToHost({ name: 'NEXT_TURN', sender: myId });
+  mutateState(state => {
+    const list = Object.values(state.players).sort((a, b) => a.order - b.order);
+    const phase = PHASES[state.phaseIdx || 0];
+    if (phase.limit === 0) return;
+    const currentPlayer = list[state.activeTurnIdx];
+    if (state.hostId !== myId && (!currentPlayer || currentPlayer.uid !== myId)) return;
+
+    state.activeTurnIdx = getNextAliveIdx(list, state.activeTurnIdx);
+    state.timerEnd = Date.now() + 60000;
+    state.isPaused = false;
+    state.pausedRemaining = 60;
+    state.pauseVotes = {};
+  });
 }
 
 function nextPhase() {
   if (!isHost()) return;
-  const nextIdx = Math.min(PHASES.length - 1, (roomData.phaseIdx || 0) + 1);
-  const phase = PHASES[nextIdx];
-  const list = getSortedPlayers();
+  mutateState(state => {
+    const nextIdx = Math.min(PHASES.length - 1, (state.phaseIdx || 0) + 1);
+    const phase = PHASES[nextIdx];
+    const list = Object.values(state.players).sort((a, b) => a.order - b.order);
 
-  roomData.phaseIdx = nextIdx;
-  roomData.isPaused = false;
-  roomData.pausedRemaining = 60;
-  roomData.pauseVotes = {};
+    state.phaseIdx = nextIdx;
+    state.isPaused = false;
+    state.pausedRemaining = 60;
+    state.pauseVotes = {};
 
-  list.forEach(p => {
-    p.openedThisRound = 0;
-    if (phase.id === 'final' && !p.exiled && p.stats) {
-      CATEGORIES.forEach(c => p.stats[c.key].revealed = true);
-      p.action.revealed = true;
+    list.forEach(p => {
+      p.openedThisRound = 0;
+      if (phase.id === 'final' && !p.exiled && p.stats) {
+        CATEGORIES.forEach(c => p.stats[c.key].revealed = true);
+        p.action.revealed = true;
+      }
+    });
+
+    if (phase.limit > 0 && list.length > 0) {
+      const nextStart = getNextAliveIdx(list, state.roundStartIdx || 0);
+      state.roundStartIdx = nextStart;
+      state.activeTurnIdx = nextStart;
+      state.timerEnd = Date.now() + 60000;
+    } else {
+      state.timerEnd = 0;
     }
   });
-
-  if (phase.limit > 0 && list.length > 0) {
-    const nextStart = getNextAliveIdx(list, roomData.roundStartIdx || 0);
-    roomData.roundStartIdx = nextStart;
-    roomData.activeTurnIdx = nextStart;
-    roomData.timerEnd = Date.now() + 60000;
-  } else {
-    roomData.timerEnd = 0;
-  }
-  broadcastState();
 }
 
 function prevPhase() {
   if (!isHost()) return;
-  roomData.phaseIdx = Math.max(0, (roomData.phaseIdx || 0) - 1);
-  broadcastState();
+  mutateState(state => {
+    state.phaseIdx = Math.max(0, (state.phaseIdx || 0) - 1);
+  });
 }
 
 function startOrResetTimer() {
   if (!isHost()) return;
-  roomData.timerEnd = Date.now() + 60000;
-  roomData.isPaused = false;
-  roomData.pausedRemaining = 60;
-  roomData.pauseVotes = {};
-  broadcastState();
+  mutateState(state => {
+    state.timerEnd = Date.now() + 60000;
+    state.isPaused = false;
+    state.pausedRemaining = 60;
+    state.pauseVotes = {};
+  });
 }
 
 function votePause() {
-  sendActionToHost({ name: 'VOTE_PAUSE', sender: myId });
+  if (!roomData || !roomData.timerEnd) return;
+  mutateState(state => {
+    if (!state.timerEnd) return;
+    const votes = state.pauseVotes || {};
+    if (votes[myId]) {
+      delete votes[myId];
+    } else {
+      votes[myId] = true;
+      if (Object.keys(votes).length >= 2) {
+        if (!state.isPaused) {
+          state.pausedRemaining = Math.max(0, Math.ceil((state.timerEnd - Date.now()) / 1000));
+          state.isPaused = true;
+        } else {
+          state.isPaused = false;
+          state.timerEnd = Date.now() + (state.pausedRemaining || 60) * 1000;
+        }
+        state.pauseVotes = {};
+        return;
+      }
+    }
+    state.pauseVotes = votes;
+  });
 }
 
 function updateTimerDisplay() {
@@ -852,40 +813,72 @@ function updateTimerDisplay() {
 
 function toggleReveal(uid, key) {
   if (uid !== myId && !isHost()) return;
-  sendActionToHost({ name: 'REVEAL', uid, key, sender: myId });
+  mutateState(state => {
+    const list = Object.values(state.players).sort((a, b) => a.order - b.order);
+    const phase = PHASES[state.phaseIdx || 0];
+    const p = state.players[uid];
+    if (!p || !p.stats || p.exiled) return;
+    const activePlayer = list[state.activeTurnIdx];
+    if (phase.limit > 0 && (!activePlayer || activePlayer.uid !== uid) && state.hostId !== myId) return;
+
+    const st = p.stats[key];
+    if (!st.revealed) {
+      if (phase.onlyFirstTwo && key !== 'biology' && key !== 'profession') return;
+      st.revealed = true;
+      p.openedThisRound = (p.openedThisRound || 0) + 1;
+    } else {
+      st.revealed = false;
+      p.openedThisRound = Math.max(0, (p.openedThisRound || 0) - 1);
+    }
+  });
 }
 
 function rerollStat(event, uid, key) {
   event.stopPropagation();
   if (!isHost() && uid !== myId) return;
-  sendActionToHost({ name: 'REROLL_STAT', uid, key, sender: myId });
+  mutateState(state => {
+    const p = state.players[uid];
+    if (!p || !p.stats) return;
+    const pool = PACK[key];
+    let next = p.stats[key].value;
+    while (next === p.stats[key].value && pool.length > 1) {
+      next = pool[Math.floor(Math.random() * pool.length)];
+    }
+    p.stats[key].value = next;
+  });
 }
 
 function toggleActionUsed(event, uid) {
   event.stopPropagation();
   if (uid !== myId && !isHost()) return;
-  sendActionToHost({ name: 'USE_ACTION', uid, sender: myId });
+  mutateState(state => {
+    const p = state.players[uid];
+    if (!p || !p.action) return;
+    p.action.used = !p.action.used;
+    p.action.revealed = true;
+  });
 }
 
 function toggleExile(uid) {
   if (!isHost()) return;
-  const p = roomData.players[uid];
-  p.exiled = !p.exiled;
+  mutateState(state => {
+    const p = state.players[uid];
+    p.exiled = !p.exiled;
 
-  const list = getSortedPlayers();
-  const alive = list.filter(pl => !pl.exiled).length;
-  const seats = Math.floor(list.length / 2);
+    const list = Object.values(state.players).sort((a, b) => a.order - b.order);
+    const alive = list.filter(pl => !pl.exiled).length;
+    const seats = Math.floor(list.length / 2);
 
-  if (alive === seats && PHASES[roomData.phaseIdx].id !== 'final' && list.length >= 4) {
-    roomData.phaseIdx = PHASES.length - 1;
-    list.forEach(pl => {
-      if (!pl.exiled && pl.stats) {
-        CATEGORIES.forEach(c => pl.stats[c.key].revealed = true);
-        pl.action.revealed = true;
-      }
-    });
-  }
-  broadcastState();
+    if (alive === seats && PHASES[state.phaseIdx].id !== 'final' && list.length >= 4) {
+      state.phaseIdx = PHASES.length - 1;
+      list.forEach(pl => {
+        if (!pl.exiled && pl.stats) {
+          CATEGORIES.forEach(c => pl.stats[c.key].revealed = true);
+          pl.action.revealed = true;
+        }
+      });
+    }
+  });
 }
 
 function renderAll() {
