@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>База карточек — БУНКЕР ОНЛАЙН</title>
+  <script src="../packs.js"></script>
+  <style>
+    :root {
+      --bg: #0f1117; --card: #1a1d26; --border: #2d3343;
+      --accent: #e53e3e; --text: #edf2f7; --muted: #a0aec0;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+    nav {
+      background: #141720; border-bottom: 1px solid var(--border); padding: 14px 24px;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+    }
+    .logo { font-weight: 800; font-size: 1.2rem; color: var(--accent); text-decoration: none; }
+    .nav-links { display: flex; gap: 16px; align-items: center; }
+    .nav-links a { color: var(--muted); text-decoration: none; font-weight: 600; font-size: 0.95rem; }
+    .nav-links a:hover, .nav-links a.active { color: #fff; }
+    .btn-play { background: var(--accent); color: #fff !important; padding: 8px 16px; border-radius: 8px; }
+
+    main { max-width: 1200px; width: 100%; margin: 0 auto; padding: 28px 20px; flex: 1; }
+    .toolbar {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px; display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 20px;
+    }
+    select, input {
+      background: #12141a; color: var(--text); border: 1px solid var(--border);
+      padding: 10px 14px; border-radius: 8px; font-size: 0.95rem; outline: none;
+    }
+    input { flex: 1; min-width: 220px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; }
+    .item {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 14px; font-size: 0.92rem; line-height: 1.45;
+    }
+    .item-title { color: #f6ad55; font-weight: bold; display: block; margin-bottom: 6px; font-size: 1rem; }
+    .badge { background: #252a36; padding: 8px 14px; border-radius: 8px; font-weight: bold; color: #90cdf4; }
+    .ad-slot {
+      margin-top: 30px; padding: 18px; border: 1px dashed #3a4256; border-radius: 10px;
+      text-align: center; color: var(--muted); font-size: 0.85rem; background: #13161e;
+    }
+  </style>
+</head>
+<body>
+  <nav>
+    <a href="../" class="logo">☢️ БУНКЕР ОНЛАЙН</a>
+    <div class="nav-links">
+      <a href="../">Главная</a>
+      <a href="./" class="active">База карточек</a>
+      <a href="../play/" class="btn-play">🎮 Играть</a>
+    </div>
+  </nav>
+
+  <main>
+    <h1 style="margin-bottom: 6px;">🗂 Энциклопедия карточек</h1>
+    <p style="color: var(--muted); margin-bottom: 20px;">Изучите все сценарии катастроф, особенности бункера и характеристики персонажей.</p>
+
+    <div class="toolbar">
+      <select id="packSelect" onchange="changePack()">
+        <option value="multiverse">🎭 Мультивселенная (Авторский)</option>
+        <option value="classic">☢️ Классический выживач</option>
+      </select>
+      <select id="catSelect" onchange="renderWiki()">
+        <option value="catastrophes">🔥 Сценарии катастроф</option>
+        <option value="bunkerSize">📐 Бункер: Размер</option>
+        <option value="bunkerRoom">🚪 Бункер: Отсеки</option>
+        <option value="bunkerBroken">⚠️ Бункер: Поломки</option>
+        <option value="bunkerFeature">✨ Бункер: Особенности</option>
+        <option value="biology">🧬 Биология</option>
+        <option value="profession">💼 Профессия</option>
+        <option value="health">❤️ Здоровье</option>
+        <option value="baggage">🎒 Багаж</option>
+        <option value="hobby">🎨 Хобби</option>
+        <option value="phobia">😱 Фобия</option>
+        <option value="fact">📜 Факты</option>
+        <option value="actions">⚡ Карты действий</option>
+      </select>
+      <input type="text" id="searchInput" placeholder="🔍 Поиск по тексту карточки..." oninput="renderWiki()" />
+      <div class="badge" id="countBadge">Карточек: 0</div>
+    </div>
+
+    <div class="grid" id="wikiGrid"></div>
+
+    <div class="ad-slot">Рекламный блок (728×90) — отображается только на информационных страницах портала</div>
+  </main>
+
+  <script>
+    let activePack = JSON.parse(JSON.stringify(DEFAULT_PACK));
+
+    function changePack() {
+      const val = document.getElementById('packSelect').value;
+      activePack = val === 'classic'
+        ? JSON.parse(JSON.stringify(CLASSIC_PACK))
+        : JSON.parse(JSON.stringify(DEFAULT_PACK));
+      renderWiki();
+    }
+
+    function renderWiki() {
+      const cat = document.getElementById('catSelect').value;
+      const query = document.getElementById('searchInput').value.trim().toLowerCase();
+      const grid = document.getElementById('wikiGrid');
+      const items = activePack[cat] || [];
+
+      const filtered = items.filter(it => {
+        const text = cat === 'catastrophes' ? `${it.title} ${it.text}` : it;
+        return text.toLowerCase().includes(query);
+      });
+
+      document.getElementById('countBadge').textContent = `Карточек: ${filtered.length}`;
+      grid.innerHTML = '';
+
+      filtered.forEach((it, i) => {
+        const div = document.createElement('div');
+        div.className = 'item';
+        if (cat === 'catastrophes') {
+          div.innerHTML = `<span class="item-title">#${i + 1}. ${it.title}</span>${it.text}`;
+        } else {
+          div.textContent = it;
+        }
+        grid.appendChild(div);
+      });
+    }
+
+    renderWiki();
+  </script>
+</body>
+</html>
