@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Бункер: Кастомный Пак</title>
+<script src="peerjs.min.js"></script>
+<style>
+  :root {
+    --bg: #12141a;
+    --card-bg: #1c202a;
+    --card-hidden: #262b38;
+    --accent: #e05a47;
+    --accent-hover: #ff6b57;
+    --bunker-accent: #4299e1;
+    --text: #e6e8ee;
+    --muted: #8b93a7;
+    --border: #2e3444;
+    --success: #38a169;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, sans-serif; }
+  body { background: var(--bg); color: var(--text); padding: 20px; }
+  
+  header {
+    max-width: 1400px; margin: 0 auto 20px;
+    display: flex; flex-wrap: wrap; gap: 15px; justify-content: space-between; align-items: center;
+    background: var(--card-bg); padding: 15px 20px; border-radius: 12px; border: 1px solid var(--border);
+  }
+  h1 { font-size: 1.4rem; color: var(--accent); letter-spacing: 1px; }
+  .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .seats-badge {
+    background: #1f2d3d; border: 1px solid #2c5282; color: #90cdf4;
+    padding: 7px 12px; border-radius: 8px; font-weight: 600; font-size: 0.9rem;
+  }
+  .seats-badge.done { background: #1c3829; border-color: #2f855a; color: #9ae6b4; }
+  
+  select, input, button {
+    background: #252a36; color: var(--text); border: 1px solid var(--border);
+    padding: 8px 14px; border-radius: 8px; font-size: 0.95rem; outline: none;
+  }
+  button { cursor: pointer; font-weight: 600; transition: 0.2s; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: var(--accent-hover); }
+  button.secondary:hover { background: #323848; }
+
+  .top-section {
+    max-width: 1400px; margin: 0 auto 25px;
+    display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px;
+  }
+  @media (max-width: 950px) { .top-section { grid-template-columns: 1fr; } }
+
+  .catastrophe-box {
+    background: linear-gradient(135deg, #23191d 0%, #1c202a 100%);
+    border: 1px solid #4a282c; border-left: 5px solid var(--accent);
+    padding: 20px; border-radius: 12px; display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .catastrophe-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 10px; }
+  .catastrophe-title { font-size: 1.2rem; font-weight: bold; color: #ff8575; }
+  .catastrophe-text { line-height: 1.55; color: #d5d9e2; font-size: 0.95rem; }
+
+  .bunker-box {
+    background: linear-gradient(135deg, #17212b 0%, #1c202a 100%);
+    border: 1px solid #2a4365; border-left: 5px solid var(--bunker-accent);
+    padding: 20px; border-radius: 12px;
+  }
+  .bunker-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .bunker-title { font-size: 1.15rem; font-weight: bold; color: #63b3ed; }
+  .bunker-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 550px) { .bunker-grid { grid-template-columns: 1fr; } }
+
+  .bunker-card {
+    background: rgba(18, 20, 26, 0.6); border: 1px solid #2c3e50;
+    border-radius: 8px; padding: 10px 12px; position: relative;
+  }
+  .bunker-card-label { font-size: 0.7rem; text-transform: uppercase; color: #7f9cf5; letter-spacing: 0.5px; margin-bottom: 4px; }
+  .bunker-card-val { font-size: 0.9rem; font-weight: 500; padding-right: 22px; line-height: 1.35; }
+  .bunker-reroll {
+    position: absolute; right: 6px; top: 6px; background: transparent; border: none;
+    color: var(--muted); font-size: 0.85rem; padding: 2px 5px;
+  }
+  .bunker-reroll:hover { color: #fff; background: #2d3748; border-radius: 4px; }
+
+  .players-grid {
+    max-width: 1400px; margin: 0 auto;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 16px;
+  }
+  .player-card {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 12px; padding: 15px; display: flex; flex-direction: column; gap: 10px;
+    transition: 0.3s;
+  }
+  .player-card.exiled { opacity: 0.4; filter: grayscale(0.9); border-color: #552222; }
+  
+  .player-header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding-bottom: 10px; border-bottom: 1px solid var(--border);
+  }
+  .player-name {
+    font-weight: bold; font-size: 1.1rem; background: transparent; border: none;
+    color: var(--text); width: 65%; padding: 2px 4px;
+  }
+  .player-name:focus { background: #252a36; border-radius: 4px; }
+  .exile-btn { font-size: 0.8rem; padding: 4px 10px; background: #3a2024; border-color: #5c2b32; color: #ff9999; }
+  .exile-btn:hover { background: #5c2b32; }
+
+  .stat-row {
+    background: var(--card-hidden); border: 1px solid var(--border);
+    border-radius: 8px; padding: 9px 12px; cursor: pointer;
+    display: flex; flex-direction: column; gap: 3px; transition: 0.15s;
+    position: relative;
+  }
+  .stat-row:hover { border-color: #4b556e; }
+  .stat-row.revealed { background: #18222f; border-color: #2c4a6e; }
+  .stat-label { font-size: 0.72rem; text-transform: uppercase; color: var(--muted); letter-spacing: 0.5px; display: flex; justify-content: space-between; }
+  .stat-value { font-size: 0.95rem; font-weight: 500; padding-right: 24px; }
+  .stat-row.hidden-mode .stat-value { color: transparent; text-shadow: 0 0 8px rgba(255,255,255,0.4); user-select: none; }
+  .stat-row.hidden-mode.revealed .stat-value { color: var(--text); text-shadow: none; }
+  
+  .reroll-btn {
+    position: absolute; right: 8px; top: 8px; font-size: 0.7rem;
+    padding: 2px 6px; background: #2d3446; border-radius: 4px; color: #a0aec0;
+  }
+  .reroll-btn:hover { background: var(--accent); color: white; }
+  .action-card {
+    margin-top: 6px; background: #261f33; border: 1px dashed #6b46c1;
+    border-radius: 8px; padding: 10px 12px; position: relative;
+  }
+  .action-card.used { opacity: 0.45; border-style: solid; border-color: #3b354a; }
+  .action-label { font-size: 0.72rem; text-transform: uppercase; color: #b794f4; font-weight: bold; margin-bottom: 4px; display: flex; justify-content: space-between; align-items: center; }
+  .action-text { font-size: 0.88rem; color: #e9d8fd; line-height: 1.35; padding-right: 22px; }
+  .stat-row.hidden-mode .action-text { color: transparent; text-shadow: 0 0 8px rgba(183, 148, 244, 0.5); user-select: none; }
+  .stat-row.hidden-mode.revealed .action-text { color: #e9d8fd; text-shadow: none; }
+  .use-action-btn {
+    margin-top: 8px; width: 100%; font-size: 0.78rem; padding: 5px;
+    background: #44337a; border-color: #553c9a; color: #e9d8fd;
+  }
+  .use-action-btn:hover { background: #553c9a; }
+  .cycle-bar {
+    max-width: 1400px; margin: 0 auto 20px;
+    background: var(--card-bg); border: 1px solid var(--border); border-left: 5px solid #ecc94b;
+    border-radius: 12px; padding: 14px 20px;
+    display: flex; flex-wrap: wrap; gap: 15px; justify-content: space-between; align-items: center;
+  }
+  .phase-info { display: flex; flex-direction: column; gap: 4px; max-width: 620px; }
+  .phase-title { font-size: 1.1rem; font-weight: bold; color: #faf089; }
+  .phase-desc { font-size: 0.9rem; color: var(--muted); }
+  .phase-controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+  .timer-box {
+    display: flex; align-items: center; gap: 8px;
+    background: #171b24; border: 1px solid var(--border); padding: 6px 12px; border-radius: 8px;
+  }
+  .timer-display { font-size: 1.2rem; font-weight: bold; font-variant-numeric: tabular-nums; color: #68d391; min-width: 52px; text-align: center; }
+  .timer-display.low { color: #fc8181; }
+  .timer-display.paused { color: #f6e05e; }
+  .pause-btn { background: #3b3520; border-color: #744210; color: #faf089; font-size: 0.85rem; }
+  .pause-btn:hover { background: #5c5230; }
+
+  .stat-row.allowed-pick { border-color: #d69e2e; box-shadow: inset 0 0 8px rgba(214, 158, 46, 0.25); }
+  .stat-row.locked-pick { opacity: 0.5; cursor: not-allowed; }
+  .round-badge {
+    font-size: 0.78rem; padding: 2px 8px; border-radius: 6px;
+    background: #252a36; color: #a0aec0; border: 1px solid var(--border);
+  }
+  .round-badge.done { background: #1c3829; color: #9ae6b4; border-color: #2f855a; }
+  .player-card.active-turn {
+    border: 2px solid var(--accent);
+    box-shadow: 0 0 18px rgba(224, 90, 71, 0.35);
+    transform: translateY(-2px);
+  }
+  .turn-badge {
+    font-size: 0.72rem; font-weight: bold; padding: 3px 8px; border-radius: 6px;
+    background: var(--accent); color: #fff; letter-spacing: 0.3px;
+  }
+  .end-turn-btn {
+    background: #2b6cb0; border-color: #3182ce; color: #fff;
+  }
+  .end-turn-btn:hover { background: #3182ce; }
+  .lobby-overlay {
+    position: fixed; inset: 0; background: rgba(12, 14, 20, 0.96);
+    display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 20px;
+  }
+  .lobby-box {
+    background: var(--card-bg); border: 1px solid var(--border); border-top: 4px solid var(--accent);
+    border-radius: 14px; padding: 28px; max-width: 420px; width: 100%;
+    display: flex; flex-direction: column; gap: 14px; text-align: center;
+  }
+  .lobby-box h2 { color: var(--accent); font-size: 1.5rem; margin-bottom: 4px; }
+  .lobby-box input { width: 100%; padding: 11px 14px; font-size: 1rem; }
+  .lobby-divider { color: var(--muted); font-size: 0.85rem; margin: 4px 0; }
+  .join-row { display: flex; gap: 8px; }
+  .join-row input { text-transform: uppercase; letter-spacing: 2px; text-align: center; font-weight: bold; }
+
+  .room-badge {
+    background: #252a36; border: 1px solid #4a5568; color: #e2e8f0;
+    padding: 7px 12px; border-radius: 8px; font-weight: bold; font-size: 0.9rem; cursor: pointer;
+  }
+  .room-badge:hover { background: #323848; }
+  .me-badge {
+    font-size: 0.72rem; font-weight: bold; padding: 2px 7px; border-radius: 5px;
+    background: #2f855a; color: #fff;
+  }
+  .stat-row.secret-card { background: #181b23; border-style: dashed; cursor: default; }
+  .stat-row.secret-card .stat-value { color: var(--muted); font-style: italic; font-size: 0.88rem; }
+
+</style>
+</head>
+<body>
+
+<div class="lobby-overlay" id="lobbyOverlay">
+  <div class="lobby-box">
+    <h2>☢️ БУНКЕР ОНЛАЙН</h2>
+    <p style="color: var(--muted); font-size: 0.9rem;">Введи свой никнейм, чтобы создать комнату или войти по коду друга</p>
+    <input type="text" id="nickInput" placeholder="Твой никнейм (например, Ультрамарин)" maxlength="18" />
+    <button class="primary" style="padding: 12px;" onclick="createRoom()">🚀 Создать новую комнату (Хост)</button>
+    <div class="lobby-divider">— ИЛИ ВОЙТИ В ГОТОВУЮ —</div>
+    <div class="join-row">
+      <input type="text" id="roomCodeInput" placeholder="КОД" maxlength="6" />
+      <button class="secondary" style="white-space: nowrap;" onclick="joinRoom()">Войти →</button>
+    </div>
+  </div>
+</div>
+
+<header>
+  <h1>☢️ БУНКЕР: МУЛЬТИВСЕЛЕННАЯ</h1>
+  <div class="controls">
+    <div class="room-badge" id="roomBadge" title="Нажми, чтобы скопировать ссылку для друзей" onclick="copyInviteLink()">📋 Код: ----</div>
+    <div class="seats-badge" id="seatsCounter">Мест: 0 | В игре: 0</div>
+    <button class="primary host-only" id="newGameBtn" onclick="hostStartNewGame()">🎲 Новая раздача</button>
+  </div>
+</header>
+
+<div class="top-section">
+  <div class="catastrophe-box">
+    <div>
+      <div class="catastrophe-header">
+        <span class="catastrophe-title" id="catTitle">Сценарий</span>
+        <button class="secondary host-only" onclick="hostNextCatastrophe()">🔄 Другой сценарий</button>
+
+      </div>
+      <div class="catastrophe-text" id="catText"></div>
+    </div>
+  </div>
+
+  <div class="bunker-box">
+    <div class="bunker-header">
+      <span class="bunker-title">🛡️ Оснащение и состояние Бункера</span>
+      <button class="secondary host-only" onclick="hostGenerateBunker()">🔄 Обновить бункер</button>
+    </div>
+    <div class="bunker-grid" id="bunkerGrid"></div>
+  </div>
+</div>
+
+<div class="cycle-bar">
+  <div class="phase-info">
+    <div class="phase-title" id="phaseTitle">Раунд 1: Знакомство</div>
+    <div class="phase-desc" id="phaseDesc">Каждый игрок открывает 1 карту на выбор: Биологию ИЛИ Профессию.</div>
+  </div>
+  <div class="phase-controls">
+    <div class="timer-box">
+      <span class="timer-display" id="timerDisplay">01:00</span>
+      <button class="secondary" id="timerStartBtn" onclick="startOrResetTimer()">▶ Ход (60с)</button>
+      <button class="pause-btn" id="pauseVoteBtn" onclick="votePause()">⏸ Пауза (0/2)</button>
+      <button class="end-turn-btn" id="endTurnBtn" onclick="nextTurn()">⏭ Завершить ход</button>
+
+    </div>
+    <button class="secondary" onclick="prevPhase()">← Назад</button>
+    <button class="primary" id="nextPhaseBtn" onclick="nextPhase()">Следующий этап →</button>
+  </div>
+</div>
+
+<div class="players-grid" id="playersGrid"></div>
+<script>
+const PACK = {
+  catastrophes: [
+    {
+      title: "Побег с перевалочной станции",
+      text: "Из-за внезапно начавшейся межгалактической войны каждого из вас забрали со своих планет и доставили на пункт перераспределения. Однако станция была уничтожена, и на огромном корабле оказались только вы. Корабль перешёл в режим автопилота до ближайшей пригодной для жизни планеты-джунглей. Полёт займёт 2 года. Из-за повреждений корпуса системы жизнеобеспечения и запасов еды хватит только на половину из вас."
+    },
+    {
+      title: "Звериный оскал",
+      text: "Неизвестный вирус под воздействием ультрафиолета превратил большинство зверолюдей на поверхности в жестоких хищников. Захватив армию и полицию, они начали тотальную зачистку планеты от всех остальных. Вы успели забежать в старый подземный бункер за секунду до блокировки гермодверей. Снаружи патрулируют охотники, поэтому выйти можно будет только через 3 года, когда вирус выгорит. Запасов воздуха и воды хватит лишь на половину из вас — лишних придётся выставить в шлюз под прицелы снайперов."
+    },
+    {
+      title: "Сбой матрицы перерождения",
+      text: "Из-за критической ошибки в работе глобальной нейросети реальность вокруг рухнула, превратив мир за стенами комплекса в нестабильный цифровой баг. Снаружи бушуют нейро-аномалии и сбойные боты-убийцы. Вы заперты в автономном серверном узле. Перезагрузка системы займёт 2 года. Вычислительных мощностей и синтезатора еды хватит только на половину из вас — остальных придётся выбросить в цифровой разлом за шлюз."
+    },
+    {
+      title: "Великий Разлом",
+      text: "Планету накрыл мощный варп-шторм: небо заволокло фиолетовым туманом, гравитация скачет, а снаружи бродят порождения хаоса, сводящие с ума одним своим видом. Вы укрылись в заброшенном планетарном ретрансляторе с защитным полем. Шторм утихнет ровно через 3 года. Реактор поля работает на пределе, и кислорода с пайками хватит только на половину группы — лишних придётся выгнать в туман."
+    }
+  ],
+  bunkerSize: [
+    "Тесный отсек (65 м²) — спать придётся по очереди",
+    "Стандартный блок (120 м²) — есть общая зона и 2 спальни",
+    "Просторный комплекс (250 м²) — много места, но сложно отапливать",
+    "Двухъярусный бункер (160 м²) — узкие лазы между уровнями",
+    "Переоборудованный ангар (300 м²) — гулкое эхо и высокие потолки"
+  ],
+  bunkerRoom: [
+    "Оружейная комната (есть пара плазменных винтовок и патроны)",
+    "Гидропонная оранжерея (можно выращивать овощи и грибы)",
+    "Полноценный медотсек с автодоком и запасом стимуляторов",
+    "Серверная с локальной базой всех знаний человечества и играми",
+    "Мастерская со сварочным аппаратом и токарным станком",
+    "Склад элитного алкоголя и сухпайков на первое время",
+    "Тренажёрный зал и душевая с горячей водой"
+  ],
+  bunkerBroken: [
+    "Сломана система вентиляции (нужен срочный ремонт, иначе задохнётесь)",
+    "Утечка в системе очистки воды (воду нужно кипятить или фильтровать)",
+    "Периодически коротит проводка (свет вырубается на 6 часов в сутки)",
+    "Заклинило внутреннюю гермодверь в дальний склад",
+    "Сломан синтезатор белка (выдаёт только безвкусную серую кашу)",
+    "Трещина в обшивке (снаружи тянет холодом и фонит)",
+    "Барахлит система климат-контроля (внутри стоит дикая жара +38°C)"
+  ],
+  bunkerFeature: [
+    "В запертой криокапсуле спит неизвестный пассажир",
+    "В вентиляции живёт выводок мутировавших крыс",
+    "Есть секретный туннель наружу, о котором знают не все",
+    "Встроенный ИИ бункера любит давать вредные советы",
+    "Стены обшиты свинцом — полная защита от любого излучения",
+    "На складе найдены 3 комплекта химзащиты",
+    "Вся мебель прикручена к полу, но есть огромный запас изоленты"
+  ],
+  biology: [
+    "Мужчина, 28 лет", "Женщина, 25 лет", "Мужчина, 42 года", "Женщина, 34 года",
+    "Мужчина, 19 лет", "Девушка, 21 год", "Ультрамарин, 250 лет", "Космодесантник-скаут, 45 лет",
+    "Киборг (50% тела — протезы), 60 лет", "Сервитор, 35 лет", "Кошко-девочка, 22 года",
+    "Кошко-мальчик, 21 год", "Антропоморфный волк, 27 лет", "Лиса-кицунэ, 24 года",
+    "Антропоморфный медведь, 33 года", "Дворф, 110 лет", "Скуф, 39 лет",
+    "Хикки-альбинос, 23 года", "МГЕ-гигачад (муж), 28 лет", "Отрыжка тиктока (жен), 19 лет"
+  ],
+  profession: [
+    "Врач-терапевт", "Инженер-механик", "Сантехник", "Повар", "Агроном",
+    "Военный медик (Апотекарий)", "Техножрец", "Инквизитор", "Космический пилот",
+    "Капеллан", "Фурсьют-мейкер (швея)", "Кинолог-дрессировщик", "Лесник-егерь",
+    "Художник-комиксист", "Сисадмин", "Стример", "Доставщик еды", "Модератор форума",
+    "Сварщик 6-го разряда", "Фармацевт"
+  ],
+  health: [
+    "Полностью здоров", "Полностью здоров", "Идеальный иммунитет", "Астма",
+    "Аллергия на шерсть", "Аллергия на пыль", "Сахарный диабет", "Бессонница",
+    "Светобоязнь", "Лунатизм", "Глухота на одно ухо", "Плохое зрение (-5)",
+    "Хроническая боль в спине", "Ожирение 2-й степени", "Сезонная линька",
+    "Кибер-психоз (лёгкая форма)", "Синдром Туретта", "Непереносимость лактозы",
+    "Хроническая усталость", "Паранойя"
+  ],
+  baggage: [
+    "Аптечка первой помощи", "Набор инструментов", "Фонарик и запас батареек",
+    "Пожарный топор", "Цепной меч (без топлива)", "Болтер (1 обойма)",
+    "Аптечка Астартес", "Силовой доспех", "Набор для шитья и ткань",
+    "Полноценный фурсьют", "Набор для груминга (расчёски, машинка)", "Охотничий нож",
+    "Игровой ноутбук", "Коробка «Доширака» (24 шт.)", "Дакимакура",
+    "Ящик энергетиков", "Настольная игра «Монополия»", "Самогонный аппарат (компактный)",
+    "Гигантская плюшевая акула", "Набор отмычек"
+  ],
+  hobby: [
+    "Кулинария", "Рукопашный бой", "Выращивание грибов", "Стрельба в тире",
+    "Покраска миниатюр", "Чтение литаний и проповедей", "Ремонт старой техники",
+    "Шитьё и вышивка", "Танцы (высокая выносливость)", "Ориентирование на местности",
+    "Актёрское мастерство (ролевые игры)", "Сборка и пайка электроники",
+    "Спидраннинг игр", "Самогоноварение", "Паркур", "Йога и растяжка",
+    "Сборка сложных пазлов", "Бодибилдинг", "Охота и рыбалка", "Медитация"
+  ],
+  phobia: [
+    "Отсутствует (ничего не боится)", "Клаустрофобия (замкнутые пространства)",
+    "Ксенофобия (боязнь мутантов и нелюдей)", "Социофобия (боязнь общения)",
+    "Аквафобия (боязнь воды)", "Пирофобия (боязнь огня)", "Никтофобия (боязнь темноты)",
+    "Гемофобия (боязнь крови)", "Мизофобия (боязнь грязи и микробов)",
+    "Арахнофобия (боязнь насекомых)", "Фонофобия (боязнь громких звуков)",
+    "Боязнь тишины", "Боязнь ответственности", "Боязнь закрытых шлемов и масок",
+    "Боязнь предательства", "Боязнь отражений в зеркале", "Боязнь голода",
+    "Боязнь врачей и уколов", "Аэрофобия", "Боязнь одиночества"
+  ],
+  fact: [
+    "Провёл 200 лет в варп-шторме", "Выжил после падения с орбиты",
+    "Знает наизусть Кодекс Астартес", "Отчислен из Инквизиции за мягкость",
+    "Победитель конкурса фурсьютов 2025", "Понимает язык животных без переводчика",
+    "Может спать стоя в любом месте", "Никогда не моется, но пахнет хвойным лесом",
+    "Не выходил из квартиры 3 года", "Прошёл Dark Souls на танцевальном коврике",
+    "Знает 100 рецептов из картошки", "Умеет открывать любые замки скрепкой",
+    "Сидел в тюрьме за мелкое хулиганство", "Имеет чёрный пояс по карате",
+    "Знает все тайные ходы где бы ни оказался", "Абсолютно не умеет врать",
+    "Умеет гнать спирт из любого сырья", "Считает, что апокалипсис — это розыгрыш",
+    "Может приручить любое животное (в том числе фурри)", "В прошлом профессиональный фокусник"
+  ],
+  actions: [
+    "«Инквизиция»: Заставь любого игрока перебросить карту Биологии (нажми 🎲 на его биологии).",
+    "«Шмон»: Поменяйся картой Багажа с любым выбранным игроком.",
+    "«За Императора!»: Один раз за игру отмени все голоса против себя на голосовании.",
+    "«Линька»: Все фурри в бункере вызывают аллергию у соседей — один игрок перебрасывает Здоровье.",
+    "«Лан-пати»: Если у тебя или соседа есть ноутбук, оба получаете иммунитет на этом голосовании.",
+    "«Тихий час»: Выбери игрока — он обязан молчать весь следующий круг обсуждения.",
+    "«Внезапная мутация»: Перебрось свою карту Здоровья на случайную из колоды.",
+    "«Обнимашки»: Убери Фобию у любого игрока (включая себя) — страх больше не действует.",
+    "«Тимбилдинг»: Заставь любого игрока немедленно открыть одну закрытую карту на твой выбор.",
+    "«Крыса в бункере»: Забери карту Багажа у соседа слева (его слот остаётся пустым).",
+    "«Варп-аномалия»: Все игроки за столом перебрасывают свою карту Хобби.",
+    "«Переаттестация»: Заставь любого игрока перебросить карту Профессии.",
+    "«Двойной голос»: На ближайшем голосовании твой голос считается за два.",
+    "«Вето»: Отмени решение о чьём-либо изгнании сразу после подсчёта голосов.",
+    "«Скрытый талант»: Перебрось свою карту Факта на новую из колоды.",
+    "«Бунт на корабле»: Поменяй местами карты Профессий у двух любых игроков.",
+    "«Медицинский осмотр»: Все игроки обязаны вскрыть свою карту Здоровья прямо сейчас.",
+    "«Запасной план»: Если тебя изгоняют, ты можешь забрать с собой любого одного игрока."
+  ],
+
+};
+
+const CATEGORIES = [
+  { key: 'biology', label: 'Биология' },
+  { key: 'profession', label: 'Профессия' },
+  { key: 'health', label: 'Здоровье' },
+  { key: 'baggage', label: 'Багаж' },
+  { key: 'hobby', label: 'Хобби' },
+  { key: 'phobia', label: 'Фобия' },
+  { key: 'fact', label: 'Факт' }
+];
+
+const BUNKER_TYPES = [
+  { key: 'bunkerSize', label: 'Размер и площадь' },
+  { key: 'bunkerRoom', label: 'Полезный отсек' },
+  { key: 'bunkerBroken', label: 'Состояние / Поломка' },
+  { key: 'bunkerFeature', label: 'Особенность' }
+];
+
+const PHASES = [
+  { id: 'lobby', title: 'Ожидание игроков в лобби', desc: 'Скиньте код или ссылку друзьям. Когда все зайдут, Хост нажимает «🎲 Новая раздача»!', limit: 0, onlyFirstTwo: false },
+  { id: 'r1', title: 'Раунд 1: Знакомство', desc: 'В свой ход откройте 1 карту на выбор: только БИОЛОГИЮ или ПРОФЕССИЮ.', limit: 1, onlyFirstTwo: true },
+  { id: 'v1', title: 'Голосование #1 (или разминка)', desc: 'Обсудите открытые карты. При необходимости Хост изгоняет 1 игрока и переходит дальше.', limit: 0, onlyFirstTwo: false },
+  { id: 'r2', title: 'Раунд 2: Интрига', desc: 'Откройте любые 2 карты на выбор. Можно скрыть слабую сторону за багажом или фактом!', limit: 2, onlyFirstTwo: false },
+  { id: 'v2', title: 'Голосование #2', desc: 'Голосуйте в Discord, после чего Хост нажимает «Изгнать» на выбывшем.', limit: 0, onlyFirstTwo: false },
+  { id: 'r3', title: 'Раунд 3: Скрытые козыри', desc: 'Откройте ещё 2 карты на выбор и при желании разыграйте Карту действия.', limit: 2, onlyFirstTwo: false },
+  { id: 'v3', title: 'Голосование #3', desc: 'Решающий отбор перед финалом. Изгоните лишних участников.', limit: 0, onlyFirstTwo: false },
+  { id: 'r4', title: 'Раунд 4: Финальный добор', desc: 'Откройте оставшиеся важные характеристики перед последним голосованием.', limit: 2, onlyFirstTwo: false },
+  { id: 'final', title: '🏆 ФИНАЛ: Состав Бункера сформирован!', desc: 'Все закрытые карты выживших раскрыты. Поздравляем с попаданием в убежище!', limit: 0, onlyFirstTwo: false }
+];
+
+let myId = localStorage.getItem('bunker_uid') || ('u_' + Math.random().toString(36).substr(2, 9));
+localStorage.setItem('bunker_uid', myId);
+let roomCode = '';
+let peer = null;
+let hostConn = null;
+let clientConns = [];
+let amIHost = false;
+let roomData = null;
+let localTimerInterval = null;
+
+const urlParams = new URLSearchParams(window.location.search);
+if (urlParams.get('room')) {
+  document.getElementById('roomCodeInput').value = urlParams.get('room').toUpperCase();
+}
+if (localStorage.getItem('bunker_nick')) {
+  document.getElementById('nickInput').value = localStorage.getItem('bunker_nick');
+}
+
+function shuffle(array) {
+  let arr = [...array];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function copyInviteLink() {
+  if (!roomCode) return;
+  const link = `${window.location.origin}${window.location.pathname}?room=${roomCode}`;
+  navigator.clipboard.writeText(link).then(() => {
+    const badge = document.getElementById('roomBadge');
+    badge.textContent = '✅ Ссылка скопирована!';
+    setTimeout(() => badge.textContent = `📋 Код: ${roomCode} (ссылка)`, 2000);
+  });
+}
+
+function broadcastState() {
+  if (!amIHost || !roomData) return;
+  renderAll();
+  clientConns.forEach(c => {
+    if (c.open) c.send({ type: 'STATE', state: roomData });
+  });
+}
+
+function sendActionToHost(actionObj) {
+  if (amIHost) {
+    handleHostAction(actionObj);
+  } else if (hostConn && hostConn.open) {
+    hostConn.send({ type: 'ACTION', action: actionObj });
+  }
+}
+
+function createRoom() {
+  if (typeof Peer === 'undefined') return alert('Файл peerjs.min.js не подключён! Проверь Шаг 1.');
+  const nick = document.getElementById('nickInput').value.trim() || 'Хост';
+  localStorage.setItem('bunker_nick', nick);
+  roomCode = Math.random().toString(36).substring(2, 6).toUpperCase();
+  amIHost = true;
+
+  peer = new Peer('BUNKER-GAME-' + roomCode);
+  peer.on('open', () => {
+    const initBunker = {};
+    BUNKER_TYPES.forEach(t => {
+      const list = PACK[t.key];
+      initBunker[t.key] = list[Math.floor(Math.random() * list.length)];
+    });
+    roomData = {
+      hostId: myId,
+      catIndex: 0,
+      bunker: initBunker,
+      phaseIdx: 0,
+      roundStartIdx: 0,
+      activeTurnIdx: 0,
+      timerEnd: 0,
+      isPaused: false,
+      pausedRemaining: 60,
+      pauseVotes: {},
+      players: {
+        [myId]: { uid: myId, name: nick, order: 0, exiled: false, openedThisRound: 0, stats: null, action: null }
+      }
+    };
+    enterGameScreen(roomCode);
+    broadcastState();
+  });
+
+  peer.on('connection', conn => {
+    clientConns.push(conn);
+    conn.on('data', msg => {
+      if (msg.type === 'JOIN') {
+        if (!roomData.players[msg.uid]) {
+          const nextOrder = Object.keys(roomData.players).length;
+          roomData.players[msg.uid] = {
+            uid: msg.uid, name: msg.name, order: nextOrder, exiled: false, openedThisRound: 0, stats: null, action: null
+          };
+        } else {
+          roomData.players[msg.uid].name = msg.name;
+        }
+        broadcastState();
+      } else if (msg.type === 'ACTION') {
+        handleHostAction(msg.action);
+      }
+    });
+    conn.on('close', () => {
+      clientConns = clientConns.filter(c => c !== conn);
+    });
+  });
+
+  peer.on('error', err => alert('Ошибка создания комнаты: ' + err.type));
+}
+
+function joinRoom() {
+  if (typeof Peer === 'undefined') return alert('Файл peerjs.min.js не подключён! Проверь Шаг 1.');
+  const nick = document.getElementById('nickInput').value.trim() || 'Игрок';
+  const code = document.getElementById('roomCodeInput').value.trim().toUpperCase();
+  if (!code) return alert('Введи код комнаты!');
+  localStorage.setItem('bunker_nick', nick);
+  roomCode = code;
+  amIHost = false;
+
+  peer = new Peer();
+  peer.on('open', () => {
+    hostConn = peer.connect('BUNKER-GAME-' + roomCode, { reliable: true });
+    hostConn.on('open', () => {
+      hostConn.send({ type: 'JOIN', uid: myId, name: nick });
+      enterGameScreen(roomCode);
+    });
+    hostConn.on('data', msg => {
+      if (msg.type === 'STATE') {
+        roomData = msg.state;
+        renderAll();
+      }
+    });
+    hostConn.on('close', () => alert('Хост закрыл комнату или потеряно соединение.'));
+  });
+  peer.on('error', err => alert('Не удалось подключиться к комнате ' + roomCode + '. Проверь код!'));
+}
+
+function enterGameScreen(code) {
+  document.getElementById('lobbyOverlay').style.display = 'none';
+  document.getElementById('roomBadge').textContent = `📋 Код: ${code} (ссылка)`;
+  window.history.replaceState({}, '', `?room=${code}`);
+  if (!localTimerInterval) {
+    localTimerInterval = setInterval(updateTimerDisplay, 300);
+  }
+}
+
+function isHost() {
+  return amIHost;
+}
+
+function getSortedPlayers() {
+  if (!roomData || !roomData.players) return [];
+  return Object.values(roomData.players).sort((a, b) => a.order - b.order);
+}
+
+function getNextAliveIdx(list, fromIdx) {
+  for (let offset = 1; offset <= list.length; offset++) {
+    const candidate = (fromIdx + offset) % list.length;
+    if (!list[candidate].exiled) return candidate;
+  }
+  return fromIdx;
+}
+
+function handleHostAction(act) {
+  if (!amIHost || !roomData) return;
+  const list = getSortedPlayers();
+
+  if (act.name === 'REVEAL') {
+    const p = roomData.players[act.uid];
+    const phase = PHASES[roomData.phaseIdx || 0];
+    if (!p || !p.stats || p.exiled) return;
+    const activePlayer = list[roomData.activeTurnIdx];
+    if (phase.limit > 0 && (!activePlayer || activePlayer.uid !== act.uid) && act.sender !== roomData.hostId) return;
+
+    const st = p.stats[act.key];
+    if (!st.revealed) {
+      if (phase.onlyFirstTwo && act.key !== 'biology' && act.key !== 'profession') return;
+      st.revealed = true;
+      p.openedThisRound = (p.openedThisRound || 0) + 1;
+    } else {
+      st.revealed = false;
+      p.openedThisRound = Math.max(0, (p.openedThisRound || 0) - 1);
+    }
+  } else if (act.name === 'REROLL_STAT') {
+    const p = roomData.players[act.uid];
+    if (!p || !p.stats) return;
+    const pool = PACK[act.key];
+    let next = p.stats[act.key].value;
+    while (next === p.stats[act.key].value && pool.length > 1) {
+      next = pool[Math.floor(Math.random() * pool.length)];
+    }
+    p.stats[act.key].value = next;
+  } else if (act.name === 'USE_ACTION') {
+    const p = roomData.players[act.uid];
+    if (!p || !p.action) return;
+    p.action.used = !p.action.used;
+    p.action.revealed = true;
+  } else if (act.name === 'NEXT_TURN') {
+    const phase = PHASES[roomData.phaseIdx || 0];
+    if (phase.limit === 0) return;
+    roomData.activeTurnIdx = getNextAliveIdx(list, roomData.activeTurnIdx);
+    roomData.timerEnd = Date.now() + 60000;
+    roomData.isPaused = false;
+    roomData.pausedRemaining = 60;
+    roomData.pauseVotes = {};
+  } else if (act.name === 'VOTE_PAUSE') {
+    if (!roomData.timerEnd) return;
+    const votes = roomData.pauseVotes || {};
+    if (votes[act.sender]) {
+      delete votes[act.sender];
+    } else {
+      votes[act.sender] = true;
+      if (Object.keys(votes).length >= 2) {
+        if (!roomData.isPaused) {
+          roomData.pausedRemaining = Math.max(0, Math.ceil((roomData.timerEnd - Date.now()) / 1000));
+          roomData.isPaused = true;
+        } else {
+          roomData.isPaused = false;
+          roomData.timerEnd = Date.now() + (roomData.pausedRemaining || 60) * 1000;
+        }
+        roomData.pauseVotes = {};
+      }
+    }
+  }
+  broadcastState();
+}
+
+function hostStartNewGame() {
+  if (!isHost()) return;
+  const playersList = getSortedPlayers();
+  let nextCat = Math.floor(Math.random() * PACK.catastrophes.length);
+  if (PACK.catastrophes.length > 1 && nextCat === roomData.catIndex) {
+    nextCat = (nextCat + 1) % PACK.catastrophes.length;
+  }
+
+  const newBunker = {};
+  BUNKER_TYPES.forEach(t => {
+    const list = PACK[t.key];
+    newBunker[t.key] = list[Math.floor(Math.random() * list.length)];
+  });
+
+  const decks = {};
+  CATEGORIES.forEach(c => decks[c.key] = shuffle(PACK[c.key]));
+  const actionDeck = shuffle(PACK.actions);
+
+  playersList.forEach((p, idx) => {
+    const stats = {};
+    CATEGORIES.forEach(c => {
+      stats[c.key] = { value: decks[c.key][idx % decks[c.key].length], revealed: false };
+    });
+    roomData.players[p.uid] = {
+      ...p,
+      order: idx,
+      exiled: false,
+      openedThisRound: 0,
+      stats,
+      action: { value: actionDeck[idx % actionDeck.length], revealed: false, used: false }
+    };
+  });
+
+  roomData.catIndex = nextCat;
+  roomData.bunker = newBunker;
+  roomData.phaseIdx = 1;
+  roomData.roundStartIdx = 0;
+  roomData.activeTurnIdx = 0;
+  roomData.timerEnd = Date.now() + 60000;
+  roomData.isPaused = false;
+  roomData.pausedRemaining = 60;
+  roomData.pauseVotes = {};
+  broadcastState();
+}
+
+function hostNextCatastrophe() {
+  if (!isHost()) return;
+  roomData.catIndex = ((roomData.catIndex || 0) + 1) % PACK.catastrophes.length;
+  broadcastState();
+}
+
+function hostGenerateBunker() {
+  if (!isHost()) return;
+  BUNKER_TYPES.forEach(t => {
+    const list = PACK[t.key];
+    roomData.bunker[t.key] = list[Math.floor(Math.random() * list.length)];
+  });
+  broadcastState();
+}
+
+function rerollBunkerCard(key) {
+  if (!isHost()) return;
+  const list = PACK[key];
+  let next = roomData.bunker[key];
+  while (next === roomData.bunker[key] && list.length > 1) {
+    next = list[Math.floor(Math.random() * list.length)];
+  }
+  roomData.bunker[key] = next;
+  broadcastState();
+}
+
+function nextTurn() {
+  sendActionToHost({ name: 'NEXT_TURN', sender: myId });
+}
+
+function nextPhase() {
+  if (!isHost()) return;
+  const nextIdx = Math.min(PHASES.length - 1, (roomData.phaseIdx || 0) + 1);
+  const phase = PHASES[nextIdx];
+  const list = getSortedPlayers();
+
+  roomData.phaseIdx = nextIdx;
+  roomData.isPaused = false;
+  roomData.pausedRemaining = 60;
+  roomData.pauseVotes = {};
+
+  list.forEach(p => {
+    p.openedThisRound = 0;
+    if (phase.id === 'final' && !p.exiled && p.stats) {
+      CATEGORIES.forEach(c => p.stats[c.key].revealed = true);
+      p.action.revealed = true;
+    }
+  });
+
+  if (phase.limit > 0 && list.length > 0) {
+    const nextStart = getNextAliveIdx(list, roomData.roundStartIdx || 0);
+    roomData.roundStartIdx = nextStart;
+    roomData.activeTurnIdx = nextStart;
+    roomData.timerEnd = Date.now() + 60000;
+  } else {
+    roomData.timerEnd = 0;
+  }
+  broadcastState();
+}
+
+function prevPhase() {
+  if (!isHost()) return;
+  roomData.phaseIdx = Math.max(0, (roomData.phaseIdx || 0) - 1);
+  broadcastState();
+}
+
+function startOrResetTimer() {
+  if (!isHost()) return;
+  roomData.timerEnd = Date.now() + 60000;
+  roomData.isPaused = false;
+  roomData.pausedRemaining = 60;
+  roomData.pauseVotes = {};
+  broadcastState();
+}
+
+function votePause() {
+  sendActionToHost({ name: 'VOTE_PAUSE', sender: myId });
+}
+
+function updateTimerDisplay() {
+  if (!roomData) return;
+  const disp = document.getElementById('timerDisplay');
+  let secs = 60;
+  if (roomData.isPaused) {
+    secs = roomData.pausedRemaining || 0;
+  } else if (roomData.timerEnd) {
+    secs = Math.max(0, Math.ceil((roomData.timerEnd - Date.now()) / 1000));
+  }
+  const m = String(Math.floor(secs / 60)).padStart(2, '0');
+  const s = String(secs % 60).padStart(2, '0');
+  disp.textContent = `${m}:${s}`;
+  disp.className = 'timer-display' + (roomData.isPaused ? ' paused' : secs <= 10 ? ' low' : '');
+
+  const vCount = Object.keys(roomData.pauseVotes || {}).length;
+  const pBtn = document.getElementById('pauseVoteBtn');
+  pBtn.textContent = roomData.isPaused ? `▶ Снять паузу (${vCount}/2)` : `⏸ Пауза (${vCount}/2)`;
+}
+
+function toggleReveal(uid, key) {
+  if (uid !== myId && !isHost()) return;
+  sendActionToHost({ name: 'REVEAL', uid, key, sender: myId });
+}
+
+function rerollStat(event, uid, key) {
+  event.stopPropagation();
+  if (!isHost() && uid !== myId) return;
+  sendActionToHost({ name: 'REROLL_STAT', uid, key, sender: myId });
+}
+
+function toggleActionUsed(event, uid) {
+  event.stopPropagation();
+  if (uid !== myId && !isHost()) return;
+  sendActionToHost({ name: 'USE_ACTION', uid, sender: myId });
+}
+
+function toggleExile(uid) {
+  if (!isHost()) return;
+  const p = roomData.players[uid];
+  p.exiled = !p.exiled;
+
+  const list = getSortedPlayers();
+  const alive = list.filter(pl => !pl.exiled).length;
+  const seats = Math.floor(list.length / 2);
+
+  if (alive === seats && PHASES[roomData.phaseIdx].id !== 'final' && list.length >= 4) {
+    roomData.phaseIdx = PHASES.length - 1;
+    list.forEach(pl => {
+      if (!pl.exiled && pl.stats) {
+        CATEGORIES.forEach(c => pl.stats[c.key].revealed = true);
+        pl.action.revealed = true;
+      }
+    });
+  }
+  broadcastState();
+}
+
+function renderAll() {
+  const host = isHost();
+  document.querySelectorAll('.host-only').forEach(el => el.style.display = host ? '' : 'none');
+
+  const cat = PACK.catastrophes[roomData.catIndex || 0];
+  document.getElementById('catTitle').textContent = `Сценарий #${(roomData.catIndex || 0) + 1}: ${cat.title}`;
+  document.getElementById('catText').textContent = cat.text;
+
+  const bGrid = document.getElementById('bunkerGrid');
+  bGrid.innerHTML = '';
+  BUNKER_TYPES.forEach(t => {
+    const val = (roomData.bunker && roomData.bunker[t.key]) || '—';
+    const rerollBtn = host ? `<button class="bunker-reroll" onclick="rerollBunkerCard('${t.key}')">🔄</button>` : '';
+    bGrid.innerHTML += `
+      <div class="bunker-card">
+        <div class="bunker-card-label">${t.label}</div>
+        <div class="bunker-card-val">${val}</div>
+        ${rerollBtn}
+      </div>
+    `;
+  });
+
+  const phase = PHASES[roomData.phaseIdx || 0];
+  document.getElementById('phaseTitle').textContent = phase.title;
+  document.getElementById('phaseDesc').textContent = phase.desc;
+  document.getElementById('nextPhaseBtn').style.display = host ? '' : 'none';
+  document.querySelector('button[onclick="prevPhase()"]').style.display = host ? '' : 'none';
+  document.getElementById('timerStartBtn').style.display = host ? '' : 'none';
+
+  const list = getSortedPlayers();
+  const seats = Math.max(1, Math.floor(list.length / 2));
+  const alive = list.filter(p => !p.exiled).length;
+  const badge = document.getElementById('seatsCounter');
+  badge.textContent = `Мест: ${seats} | В игре: ${alive}`;
+  badge.className = alive <= seats ? 'seats-badge done' : 'seats-badge';
+
+  const activePlayer = list[roomData.activeTurnIdx || 0];
+  const canEndTurn = phase.limit > 0 && (host || (activePlayer && activePlayer.uid === myId));
+  document.getElementById('endTurnBtn').style.display = canEndTurn ? 'inline-block' : 'none';
+
+  const grid = document.getElementById('playersGrid');
+  grid.innerHTML = '';
+
+  list.forEach((p, idx) => {
+    const isMe = p.uid === myId;
+    const isTurn = !p.exiled && phase.limit > 0 && idx === (roomData.activeTurnIdx || 0);
+    const card = document.createElement('div');
+    card.className = `player-card ${p.exiled ? 'exiled' : ''} ${isTurn ? 'active-turn' : ''}`;
+
+    let statsHtml = '';
+    if (!p.stats) {
+      statsHtml = `<div style="color: var(--muted); padding: 20px 0; text-align: center;">Ожидает начала раздачи...</div>`;
+    } else {
+      CATEGORIES.forEach(c => {
+        const st = p.stats[c.key];
+        const canSee = isMe || st.revealed;
+        const classes = ['stat-row'];
+        if (st.revealed) classes.push('revealed');
+        if (!canSee) classes.push('secret-card');
+
+        if (isMe && isTurn && !st.revealed && (p.openedThisRound || 0) < phase.limit) {
+          if (!phase.onlyFirstTwo || c.key === 'biology' || c.key === 'profession') {
+            classes.push('allowed-pick');
+          }
+        }
+
+        const displayVal = canSee ? st.value : '🔒 Скрыто игроком';
+        const rerollBtn = (host || isMe) ? `<button class="reroll-btn" onclick="rerollStat(event, '${p.uid}', '${c.key}')">🎲</button>` : '';
+
+        statsHtml += `
+          <div class="${classes.join(' ')}" onclick="toggleReveal('${p.uid}', '${c.key}')">
+            <div class="stat-label"><span>${c.label} ${st.revealed ? '✅' : ''}</span></div>
+            <div class="stat-value">${displayVal}</div>
+            ${rerollBtn}
+          </div>
+        `;
+      });
+    }
+
+    let actionHtml = '';
+    if (p.action) {
+      const act = p.action;
+      const canSeeAct = isMe || act.revealed || act.used;
+      const actClasses = ['stat-row', 'action-card'];
+      if (act.revealed) actClasses.push('revealed');
+      if (act.used) actClasses.push('used');
+      if (!canSeeAct) actClasses.push('secret-card');
+
+      const actText = canSeeAct ? act.value : '🔒 Секретная карта действия';
+      const useBtn = isMe ? `<button class="use-action-btn" onclick="toggleActionUsed(event, '${p.uid}')">${act.used ? 'Использовано' : 'Вскрыть и применить'}</button>` : '';
+
+      actionHtml = `
+        <div class="${actClasses.join(' ')}">
+          <div class="action-label"><span>⚡ Карта действия ${act.used ? '(Использована)' : ''}</span></div>
+          <div class="action-text">${actText}</div>
+          ${useBtn}
+        </div>
+      `;
+    }
+
+    const meBadge = isMe ? `<span class="me-badge">ВЫ</span>` : '';
+    const turnBadge = isTurn ? `<span class="turn-badge">🎤 ХОД</span>` : '';
+    const counterBadge = (!p.exiled && phase.limit > 0 && p.stats)
+      ? `<span class="round-badge ${(p.openedThisRound || 0) >= phase.limit ? 'done' : ''}">${p.openedThisRound || 0}/${phase.limit}</span>`
+      : '';
+    const exileBtn = host ? `<button class="exile-btn" onclick="toggleExile('${p.uid}')">${p.exiled ? 'Вернуть' : 'Изгнать'}</button>` : '';
+
+    card.innerHTML = `
+      <div class="player-header">
+        <span style="font-weight: bold; font-size: 1.05rem;">${p.name}</span>
+        <div style="display:flex; gap:5px; align-items:center;">
+          ${meBadge}${turnBadge}${counterBadge}${exileBtn}
+        </div>
+      </div>
+      ${statsHtml}
+      ${actionHtml}
+    `;
+    grid.appendChild(card);
+  });
+}
+</script>
+</body>
+</html>
+
