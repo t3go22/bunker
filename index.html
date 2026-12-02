@@ -425,7 +425,7 @@ const BUNKER_TYPES = [
   { key: 'bunkerFeature', label: 'Особенность' }
 ];
 
-const SUPABASE_URL = 'https://supabase.co';
+const SUPABASE_URL = 'https://uwdyohfwcgbmasbiizml.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV3ZHlvaGZ3Y2dibWFzYmlpem1sIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxNjgwOTUsImV4cCI6MjExMTc0NDA5NX0.kc6InQ1v1zI2ccWTnpLlKe5x8oyNbv6cPgOHKC19Pyg';
 
 const PHASES = [
@@ -495,7 +495,8 @@ async function dbSaveRoom(code, state, isNew = false) {
       headers: {
         'apikey': SUPABASE_KEY,
         'Authorization': `Bearer ${SUPABASE_KEY}`,
-        'Content-Type': 'text/plain'
+        'Content-Type': 'application/json',
+        'Prefer': 'return=minimal'
       },
       body: JSON.stringify(body)
     });
@@ -506,7 +507,6 @@ async function dbSaveRoom(code, state, isNew = false) {
     isSaving = false;
   }
 }
-
 
 async function createRoom() {
   const nick = document.getElementById('nickInput').value.trim() || 'Хост';
