@@ -508,7 +508,7 @@ function createRoom() {
   roomCode = Math.random().toString(36).substring(2, 6).toUpperCase();
   amIHost = true;
 
-  peer = new Peer('BUNKER-GAME-' + roomCode, PEER_CONFIG);
+  peer = new Peer('BUNKER-GAME-' + roomCode);
   peer.on('open', () => {
     const initBunker = {};
     BUNKER_TYPES.forEach(t => {
@@ -572,7 +572,7 @@ function joinRoom() {
   joinBtn.textContent = 'Подключение...';
   joinBtn.disabled = true;
 
-  peer = new Peer(PEER_CONFIG);
+  peer = new Peer();
   peer.on('open', () => {
     hostConn = peer.connect('BUNKER-GAME-' + roomCode, { reliable: true });
 
