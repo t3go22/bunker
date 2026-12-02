@@ -201,7 +201,12 @@
   }
   .stat-row.secret-card { background: #181b23; border-style: dashed; cursor: default; }
   .stat-row.secret-card .stat-value { color: var(--muted); font-style: italic; font-size: 0.88rem; }
-
+  .stat-row.selected-pick {
+    background: #1b382b;
+    border: 2px solid #48bb78;
+    box-shadow: 0 0 12px rgba(72, 187, 120, 0.35);
+  }
+  
 </style>
 </head>
 <body>
@@ -447,6 +452,7 @@ let roomData = null;
 let syncInterval = null;
 let localTimerInterval = null;
 let isSaving = false;
+let pendingPicks = [];
 
 const urlParams = new URLSearchParams(window.location.search);
 if (urlParams.get('room')) {
@@ -529,6 +535,8 @@ async function createRoom() {
       phaseIdx: 0,
       roundStartIdx: 0,
       activeTurnIdx: 0,
+      turnStep: 'pick',
+      turnsDoneInRound: 0,
       timerEnd: 0,
       isPaused: false,
       pausedRemaining: 60,
@@ -607,9 +615,9 @@ function isHost() {
   return roomData && roomData.hostId === myId;
 }
 
-function getSortedPlayers() {
-  if (!roomData || !roomData.players) return [];
-  return Object.values(roomData.players).sort((a, b) => a.order - b.order);
+function getSortedPlayers(stateObj = roomData) {
+  if (!stateObj || !stateObj.players) return [];
+  return Object.values(stateObj.players).sort((a, b) => a.order - b.order);
 }
 
 function getNextAliveIdx(list, fromIdx) {
@@ -630,8 +638,9 @@ async function mutateState(mutatorFn) {
 
 function hostStartNewGame() {
   if (!isHost()) return;
+  pendingPicks = [];
   mutateState(state => {
-    const playersList = Object.values(state.players).sort((a, b) => a.order - b.order);
+    const playersList = getSortedPlayers(state);
     let nextCat = Math.floor(Math.random() * PACK.catastrophes.length);
     if (PACK.catastrophes.length > 1 && nextCat === state.catIndex) {
       nextCat = (nextCat + 1) % PACK.catastrophes.length;
@@ -667,6 +676,8 @@ function hostStartNewGame() {
     state.phaseIdx = 1;
     state.roundStartIdx = 0;
     state.activeTurnIdx = 0;
+    state.turnStep = 'pick';
+    state.turnsDoneInRound = 0;
     state.timerEnd = Date.now() + 60000;
     state.isPaused = false;
     state.pausedRemaining = 60;
@@ -703,30 +714,112 @@ function rerollBunkerCard(key) {
   });
 }
 
-function nextTurn() {
-  mutateState(state => {
-    const list = Object.values(state.players).sort((a, b) => a.order - b.order);
-    const phase = PHASES[state.phaseIdx || 0];
-    if (phase.limit === 0) return;
-    const currentPlayer = list[state.activeTurnIdx];
-    if (state.hostId !== myId && (!currentPlayer || currentPlayer.uid !== myId)) return;
+function toggleSelectCard(uid, key) {
+  if (uid !== myId || !roomData) return;
+  const list = getSortedPlayers();
+  const phase = PHASES[roomData.phaseIdx || 0];
+  const activePlayer = list[roomData.activeTurnIdx || 0];
+  const p = roomData.players[uid];
 
-    state.activeTurnIdx = getNextAliveIdx(list, state.activeTurnIdx);
-    state.timerEnd = Date.now() + 60000;
-    state.isPaused = false;
-    state.pausedRemaining = 60;
-    state.pauseVotes = {};
-  });
+  if (!p || !p.stats || p.exiled || phase.limit === 0) return;
+  if (!activePlayer || activePlayer.uid !== myId) return;
+  if ((roomData.turnStep || 'pick') !== 'pick') return;
+
+  const st = p.stats[key];
+  if (st.revealed) return;
+  if (phase.onlyFirstTwo && key !== 'biology' && key !== 'profession') return;
+
+  const idx = pendingPicks.indexOf(key);
+  if (idx >= 0) {
+    pendingPicks.splice(idx, 1);
+  } else {
+    if (pendingPicks.length >= phase.limit) {
+      pendingPicks.shift();
+    }
+    pendingPicks.push(key);
+  }
+  renderAll();
+}
+
+function handleTurnButton() {
+  if (!roomData) return;
+  const list = getSortedPlayers();
+  const phase = PHASES[roomData.phaseIdx || 0];
+  if (phase.limit === 0) return;
+  const activePlayer = list[roomData.activeTurnIdx || 0];
+  if (!activePlayer) return;
+  if (!isHost() && activePlayer.uid !== myId) return;
+
+  const step = roomData.turnStep || 'pick';
+
+  if (step === 'pick') {
+    if (activePlayer.uid === myId) {
+      const closedCount = CATEGORIES.filter(c => !activePlayer.stats[c.key].revealed).length;
+      const required = Math.min(phase.limit, closedCount);
+      if (pendingPicks.length < required) {
+        return alert(`Сначала выбери ${required} карт(у/ы) для вскрытия!`);
+      }
+      const chosenKeys = [...pendingPicks];
+      pendingPicks = [];
+      mutateState(state => {
+        const pl = state.players[myId];
+        chosenKeys.forEach(k => {
+          if (pl && pl.stats && pl.stats[k]) pl.stats[k].revealed = true;
+        });
+        pl.openedThisRound = chosenKeys.length;
+        state.turnStep = 'speak';
+        state.timerEnd = Date.now() + 30000;
+        state.isPaused = false;
+        state.pausedRemaining = 30;
+        state.pauseVotes = {};
+      });
+    } else if (isHost()) {
+      mutateState(state => {
+        state.turnStep = 'speak';
+        state.timerEnd = Date.now() + 30000;
+      });
+    }
+  } else {
+    pendingPicks = [];
+    mutateState(state => {
+      const freshList = getSortedPlayers(state);
+      const aliveCount = freshList.filter(p => !p.exiled).length;
+      const doneCount = (state.turnsDoneInRound || 0) + 1;
+
+      if (doneCount >= aliveCount) {
+        const nextIdx = Math.min(PHASES.length - 1, (state.phaseIdx || 0) + 1);
+        state.phaseIdx = nextIdx;
+        state.turnsDoneInRound = 0;
+        state.turnStep = 'pick';
+        state.timerEnd = 0;
+        state.isPaused = false;
+        state.pausedRemaining = 60;
+        state.pauseVotes = {};
+        freshList.forEach(p => p.openedThisRound = 0);
+      } else {
+        state.turnsDoneInRound = doneCount;
+        state.activeTurnIdx = getNextAliveIdx(freshList, state.activeTurnIdx || 0);
+        state.turnStep = 'pick';
+        state.timerEnd = Date.now() + 60000;
+        state.isPaused = false;
+        state.pausedRemaining = 60;
+        state.pauseVotes = {};
+      }
+    });
+  }
 }
 
 function nextPhase() {
   if (!isHost()) return;
+  pendingPicks = [];
   mutateState(state => {
     const nextIdx = Math.min(PHASES.length - 1, (state.phaseIdx || 0) + 1);
     const phase = PHASES[nextIdx];
-    const list = Object.values(state.players).sort((a, b) => a.order - b.order);
+    const list = getSortedPlayers(state);
 
     state.phaseIdx = nextIdx;
+    state.turnsDoneInRound = 0;
+    state.turnStep = 'pick';
     state.isPaused = false;
     state.pausedRemaining = 60;
     state.pauseVotes = {};
@@ -752,17 +845,20 @@ function nextPhase() {
 
 function prevPhase() {
   if (!isHost()) return;
+  pendingPicks = [];
   mutateState(state => {
     state.phaseIdx = Math.max(0, (state.phaseIdx || 0) - 1);
+    state.turnStep = 'pick';
   });
 }
 
 function startOrResetTimer() {
   if (!isHost()) return;
+  const duration = (roomData.turnStep === 'speak') ? 30000 : 60000;
   mutateState(state => {
-    state.timerEnd = Date.now() + 60000;
+    state.timerEnd = Date.now() + duration;
     state.isPaused = false;
-    state.pausedRemaining = 60;
+    state.pausedRemaining = Math.floor(duration / 1000);
     state.pauseVotes = {};
   });
 }
@@ -782,7 +878,7 @@ function votePause() {
           state.isPaused = true;
         } else {
           state.isPaused = false;
-          state.timerEnd = Date.now() + (state.pausedRemaining || 60) * 1000;
+          state.timerEnd = Date.now() + (state.pausedRemaining || 30) * 1000;
         }
         state.pauseVotes = {};
         return;
@@ -811,43 +907,6 @@ function updateTimerDisplay() {
   pBtn.textContent = roomData.isPaused ? `▶ Снять паузу (${vCount}/2)` : `⏸ Пауза (${vCount}/2)`;
 }
 
-function toggleReveal(uid, key) {
-  if (uid !== myId && !isHost()) return;
-  mutateState(state => {
-    const list = Object.values(state.players).sort((a, b) => a.order - b.order);
-    const phase = PHASES[state.phaseIdx || 0];
-    const p = state.players[uid];
-    if (!p || !p.stats || p.exiled) return;
-    const activePlayer = list[state.activeTurnIdx];
-    if (phase.limit > 0 && (!activePlayer || activePlayer.uid !== uid) && state.hostId !== myId) return;
-
-    const st = p.stats[key];
-    if (!st.revealed) {
-      if (phase.onlyFirstTwo && key !== 'biology' && key !== 'profession') return;
-      st.revealed = true;
-      p.openedThisRound = (p.openedThisRound || 0) + 1;
-    } else {
-      st.revealed = false;
-      p.openedThisRound = Math.max(0, (p.openedThisRound || 0) - 1);
-    }
-  });
-}
-
-function rerollStat(event, uid, key) {
-  event.stopPropagation();
-  if (!isHost() && uid !== myId) return;
-  mutateState(state => {
-    const p = state.players[uid];
-    if (!p || !p.stats) return;
-    const pool = PACK[key];
-    let next = p.stats[key].value;
-    while (next === p.stats[key].value && pool.length > 1) {
-      next = pool[Math.floor(Math.random() * pool.length)];
-    }
-    p.stats[key].value = next;
-  });
-}
-
 function toggleActionUsed(event, uid) {
   event.stopPropagation();
   if (uid !== myId && !isHost()) return;
@@ -865,7 +924,7 @@ function toggleExile(uid) {
     const p = state.players[uid];
     p.exiled = !p.exiled;
 
-    const list = Object.values(state.players).sort((a, b) => a.order - b.order);
+    const list = getSortedPlayers(state);
     const alive = list.filter(pl => !pl.exiled).length;
     const seats = Math.floor(list.length / 2);
 
@@ -880,7 +939,6 @@ function toggleExile(uid) {
     }
   });
 }
-
 function renderAll() {
   const host = isHost();
   document.querySelectorAll('.host-only').forEach(el => el.style.display = host ? '' : 'none');
@@ -904,7 +962,11 @@ function renderAll() {
   });
 
   const phase = PHASES[roomData.phaseIdx || 0];
-  document.getElementById('phaseTitle').textContent = phase.title;
+  const step = roomData.turnStep || 'pick';
+  const stepHint = phase.limit > 0
+    ? (step === 'pick' ? ' [Этап 1/2: Выбор карт — 60с]' : ' [Этап 2/2: Речь и обоснование — 30с]')
+    : '';
+  document.getElementById('phaseTitle').textContent = phase.title + stepHint;
   document.getElementById('phaseDesc').textContent = phase.desc;
   document.getElementById('nextPhaseBtn').style.display = host ? '' : 'none';
   document.querySelector('button[onclick="prevPhase()"]').style.display = host ? '' : 'none';
@@ -918,8 +980,23 @@ function renderAll() {
   badge.className = alive <= seats ? 'seats-badge done' : 'seats-badge';
 
   const activePlayer = list[roomData.activeTurnIdx || 0];
-  const canEndTurn = phase.limit > 0 && (host || (activePlayer && activePlayer.uid === myId));
-  document.getElementById('endTurnBtn').style.display = canEndTurn ? 'inline-block' : 'none';
+  const isMyTurn = activePlayer && activePlayer.uid === myId;
+  const canControlTurn = phase.limit > 0 && (host || isMyTurn);
+  const turnBtn = document.getElementById('endTurnBtn');
+  turnBtn.setAttribute('onclick', 'handleTurnButton()');
+
+  if (canControlTurn) {
+    turnBtn.style.display = 'inline-block';
+    if (step === 'pick') {
+      turnBtn.textContent = isMyTurn ? `👁 Вскрыть карты (${pendingPicks.length}/${phase.limit}) → Речь 30с` : '👁 Вскрыть карты (Хост)';
+      turnBtn.style.background = '#2f855a';
+    } else {
+      turnBtn.textContent = '⏭ Завершить ход';
+      turnBtn.style.background = '#2b6cb0';
+    }
+  } else {
+    turnBtn.style.display = 'none';
+  }
 
   const grid = document.getElementById('playersGrid');
   grid.innerHTML = '';
@@ -937,24 +1014,25 @@ function renderAll() {
       CATEGORIES.forEach(c => {
         const st = p.stats[c.key];
         const canSee = isMe || st.revealed;
+        const isSelected = isMe && isTurn && step === 'pick' && pendingPicks.includes(c.key);
         const classes = ['stat-row'];
         if (st.revealed) classes.push('revealed');
         if (!canSee) classes.push('secret-card');
+        if (isSelected) classes.push('selected-pick');
 
-        if (isMe && isTurn && !st.revealed && (p.openedThisRound || 0) < phase.limit) {
+        if (isMe && isTurn && step === 'pick' && !st.revealed && !isSelected) {
           if (!phase.onlyFirstTwo || c.key === 'biology' || c.key === 'profession') {
             classes.push('allowed-pick');
           }
         }
 
         const displayVal = canSee ? st.value : '🔒 Скрыто игроком';
-        const rerollBtn = (host || isMe) ? `<button class="reroll-btn" onclick="rerollStat(event, '${p.uid}', '${c.key}')">🎲</button>` : '';
+        const statusIcon = st.revealed ? '✅' : isSelected ? '✨ ВЫБРАНО' : '';
 
         statsHtml += `
-          <div class="${classes.join(' ')}" onclick="toggleReveal('${p.uid}', '${c.key}')">
-            <div class="stat-label"><span>${c.label} ${st.revealed ? '✅' : ''}</span></div>
+          <div class="${classes.join(' ')}" onclick="toggleSelectCard('${p.uid}', '${c.key}')">
+            <div class="stat-label"><span>${c.label} ${statusIcon}</span></div>
             <div class="stat-value">${displayVal}</div>
-            ${rerollBtn}
           </div>
         `;
       });
@@ -982,17 +1060,14 @@ function renderAll() {
     }
 
     const meBadge = isMe ? `<span class="me-badge">ВЫ</span>` : '';
-    const turnBadge = isTurn ? `<span class="turn-badge">🎤 ХОД</span>` : '';
-    const counterBadge = (!p.exiled && phase.limit > 0 && p.stats)
-      ? `<span class="round-badge ${(p.openedThisRound || 0) >= phase.limit ? 'done' : ''}">${p.openedThisRound || 0}/${phase.limit}</span>`
-      : '';
+    const turnBadge = isTurn ? `<span class="turn-badge">${step === 'pick' ? '🤔 ВЫБИРАЕТ' : '🎤 ГОВОРИТ'}</span>` : '';
     const exileBtn = host ? `<button class="exile-btn" onclick="toggleExile('${p.uid}')">${p.exiled ? 'Вернуть' : 'Изгнать'}</button>` : '';
 
     card.innerHTML = `
       <div class="player-header">
         <span style="font-weight: bold; font-size: 1.05rem;">${p.name}</span>
         <div style="display:flex; gap:5px; align-items:center;">
-          ${meBadge}${turnBadge}${counterBadge}${exileBtn}
+          ${meBadge}${turnBadge}${exileBtn}
         </div>
       </div>
       ${statsHtml}
@@ -1004,4 +1079,3 @@ function renderAll() {
 </script>
 </body>
 </html>
-
