@@ -10,7 +10,13 @@
       --accent: #e53e3e; --text: #edf2f7; --muted: #a0aec0;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
-    body { background: var(--bg); color: var(--text); line-height: 1.6; }
+    body {
+  background:
+    linear-gradient(rgba(11, 13, 18, 0.82), rgba(11, 13, 18, 0.90)),
+    url('./bg.jpg') center / cover no-repeat fixed;
+  color: var(--text);
+}
+
 
     nav {
       background: #141720; border-bottom: 1px solid var(--border); padding: 14px 24px;
@@ -138,10 +144,5 @@
   <footer>
     ☢️ ВЕЧЕРНИЙ БУНКЕР • Открытый фанатский проект (GNU GPL v3) • <a href="https://github.com" style="color: #63b3ed; text-decoration: none;">Исходный код на GitHub</a>
   </footer>
-</body {
-  background:
-    linear-gradient(rgba(11, 13, 18, 0.82), rgba(11, 13, 18, 0.90)),
-    url('./bg.jpg') center / cover no-repeat fixed;
-  color: var(--text);
-}>
+</body>
 </html>
