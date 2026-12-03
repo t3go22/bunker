@@ -7,7 +7,7 @@
 <style>
   :root {
     --bg: #12141a;
-    --card-bg: #1c202a;
+    --card-bg: rgba(24, 28, 38, 0.82);
     --card-hidden: #262b38;
     --accent: #e05a47;
     --accent-hover: #ff6b57;
@@ -19,11 +19,13 @@
   }
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, sans-serif; }
   body {
-    background:
-      linear-gradient(rgba(11, 13, 18, 0.72), rgba(11, 13, 18, 0.84)),
-      url('../bggr.jpg') center / cover no-repeat fixed;
-    color: var(--text);
+  min-height: 100vh;
+  background:
+    linear-gradient(rgba(11, 13, 18, 0.65), rgba(11, 13, 18, 0.78)),
+    url('../bggr.jpg') center / cover no-repeat fixed;
+  color: var(--text);
   }
+
   
   header {
     max-width: 1400px; margin: 0 auto 20px;
