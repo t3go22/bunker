@@ -338,6 +338,8 @@
     <div class="room-badge" id="roomBadge" title="Нажми, чтобы скопировать ссылку для друзей" onclick="copyInviteLink()">📋 Код: ----</div>
     <div class="seats-badge" id="seatsCounter">Мест: 0 | В игре: 0</div>
     <button class="primary host-only" id="newGameBtn" onclick="hostStartNewGame()">🎲 Новая раздача</button>
+    <button class="secondary host-only" onclick="fillWithBots()">🤖 +Боты до 8</button>
+    <button class="secondary host-only" onclick="removeAllBots()">🧹 Убрать ботов</button>
   </div>
 </header>
 
@@ -1229,6 +1231,149 @@ function calculateFinalOutcome() {
     <div style="font-size:0.88rem; color:#cbd5e0; line-height:1.5;">${notes.join('<br>')}</div>
   </div>`;
 }
+const BOT_NAMES = [
+  'Бот-Инквизитор', 'Бот-Хикки', 'Бот-Фурри', 'Бот-Скуф',
+  'Бот-Медик', 'Бот-Инженер', 'Бот-Космодесант'
+];
+
+function fillWithBots() {
+  if (!isHost() || !roomData) return;
+  mutateState(state => {
+    const list = getSortedPlayers(state);
+    const needed = 8 - list.length;
+    if (needed <= 0) return alert('В комнате уже 8 или более игроков!');
+
+    for (let i = 0; i < needed; i++) {
+      const botId = 'bot_' + Math.random().toString(36).substring(2, 8);
+      const name = BOT_NAMES[(list.length + i) % BOT_NAMES.length];
+      state.players[botId] = {
+        uid: botId,
+        name: `🤖 ${name}`,
+        isBot: true,
+        joinedAt: Date.now() + i + 1,
+        exiled: false
+      };
+    }
+  });
+}
+
+function removeAllBots() {
+  if (!isHost() || !roomData) return;
+  mutateState(state => {
+    Object.keys(state.players || {}).forEach(uid => {
+      if (state.players[uid].isBot || uid.startsWith('bot_')) {
+        delete state.players[uid];
+      }
+    });
+  });
+}
+
+let botActionLock = false;
+setInterval(() => {
+  if (!isHost() || !roomData || botActionLock) return;
+  const phase = PHASES[roomData.phaseIdx || 0];
+  if (!phase || phase.id === 'lobby' || phase.id === 'final') return;
+
+  const list = getSortedPlayers(roomData);
+
+  // 1. Авто-ход бота в раундах (выбор карт и завершение речи)
+  if (phase.limit > 0) {
+    const activePlayer = list[roomData.activeTurnIdx || 0];
+    if (!activePlayer || activePlayer.exiled || !activePlayer.isBot) return;
+
+    botActionLock = true;
+    setTimeout(() => {
+      mutateState(state => {
+        const freshList = getSortedPlayers(state);
+        const bot = freshList[state.activeTurnIdx || 0];
+        const curPhase = PHASES[state.phaseIdx || 0];
+        if (!bot || !bot.isBot || bot.exiled || !curPhase || curPhase.limit <= 0) return;
+
+        if ((state.turnStep || 'pick') === 'pick') {
+          const closed = CATEGORIES.filter(c => {
+            if (!bot.stats || !bot.stats[c.key] || bot.stats[c.key].revealed) return false;
+            if (curPhase.onlyFirstTwo && c.key !== 'biology' && c.key !== 'profession') return false;
+            return true;
+          });
+          const toOpen = shuffle(closed).slice(0, curPhase.limit);
+          toOpen.forEach(c => { bot.stats[c.key].revealed = true; });
+          bot.openedThisRound = toOpen.length;
+
+          // С вероятностью 25% бот применяет свою карту действия
+          if (bot.action && !bot.action.used && Math.random() < 0.25) {
+            bot.action.used = true;
+            bot.action.revealed = true;
+            addTraumaToAliveChildren(state, 1);
+          }
+
+          state.turnStep = 'speak';
+          state.timerEnd = Date.now() + 30000;
+          state.isPaused = false;
+          state.pausedRemaining = 30;
+          state.pauseVotes = {};
+        } else {
+          const aliveCount = freshList.filter(p => !p.exiled).length;
+          const doneCount = (state.turnsDoneInRound || 0) + 1;
+
+          if (doneCount >= aliveCount) {
+            state.phaseIdx = Math.min(PHASES.length - 1, (state.phaseIdx || 0) + 1);
+            state.turnsDoneInRound = 0;
+            state.turnStep = 'pick';
+            state.timerEnd = 0;
+            state.votes = {};
+            state.votesRevealed = false;
+            freshList.forEach(p => p.openedThisRound = 0);
+          } else {
+            state.turnsDoneInRound = doneCount;
+            state.activeTurnIdx = getNextAliveIdx(freshList, state.activeTurnIdx || 0);
+            state.turnStep = 'pick';
+            state.timerEnd = Date.now() + 60000;
+          }
+          state.isPaused = false;
+          state.pausedRemaining = 60;
+          state.pauseVotes = {};
+        }
+      }).finally(() => { botActionLock = false; });
+    }, 2500);
+  }
+
+  // 2. Авто-голосование ботов (голосуют только против других ботов, игрока не трогают)
+  if (phase.id.startsWith('v') && !roomData.votesRevealed) {
+    const votesObj = roomData.votes || {};
+    const aliveBots = list.filter(p => !p.exiled && p.isBot && !votesObj[p.uid]);
+    if (aliveBots.length === 0) return;
+
+    botActionLock = true;
+    setTimeout(() => {
+      mutateState(state => {
+        const curPhase = PHASES[state.phaseIdx || 0];
+        if (!curPhase || !curPhase.id.startsWith('v') || state.votesRevealed) return;
+
+        const freshList = getSortedPlayers(state);
+        const votes = state.votes || {};
+        const pendingBots = freshList.filter(p => !p.exiled && p.isBot && !votes[p.uid]);
+        const botTargets = freshList.filter(p => !p.exiled && p.isBot);
+
+        if (pendingBots.length > 0 && botTargets.length > 0) {
+          const voter = pendingBots[0];
+          const validTargets = botTargets.filter(t => t.uid !== voter.uid);
+          const target = validTargets.length > 0
+            ? validTargets[Math.floor(Math.random() * validTargets.length)]
+            : botTargets[0];
+          votes[voter.uid] = target.uid;
+          state.votes = votes;
+
+          const aliveAll = freshList.filter(p => !p.exiled);
+          const votedAllCount = aliveAll.filter(p => votes[p.uid]).length;
+          if (aliveAll.length > 0 && votedAllCount >= aliveAll.length) {
+            state.votesRevealed = true;
+            applyVoteOutcome(state);
+          }
+        }
+      }).finally(() => { botActionLock = false; });
+    }, 1500);
+  }
+}, 1500);
 
 function renderAll() {
   const host = isHost();
