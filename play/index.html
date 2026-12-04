@@ -708,6 +708,40 @@ async function mutateState(mutatorFn) {
   await dbSaveRoom(roomCode, fresh, false);
 }
 
+function formatAgeWord(n) {
+  const mod100 = n % 100;
+  const mod10 = n % 10;
+  if (mod100 >= 11 && mod100 <= 14) return `${n} лет`;
+  if (mod10 === 1) return `${n} год`;
+  if (mod10 >= 2 && mod10 <= 4) return `${n} года`;
+  return `${n} лет`;
+}
+
+function resolveBiologyCard(rawText) {
+  let extractedAge = 25;
+  const resolvedText = (rawText || '').replace(/\{age:(\d+)-(\d+)\}/g, (_, minStr, maxStr) => {
+    const min = parseInt(minStr, 10);
+    const max = parseInt(maxStr, 10);
+    extractedAge = Math.floor(Math.random() * (max - min + 1)) + min;
+    return formatAgeWord(extractedAge);
+  });
+
+  const lower = resolvedText.toLowerCase();
+  let gender = 'none';
+  if (/женщина|девушка|девочка|бабушка|лиса|волчица|отрыжка/.test(lower)) {
+    gender = 'F';
+  } else if (/мужчина|парень|мальчик|дедушка|лис|волк|медведь|скуф|гигачад|хикки/.test(lower)) {
+    gender = 'M';
+  }
+
+  return {
+    text: resolvedText,
+    age: extractedAge,
+    gender,
+    isChild: extractedAge <= 14
+  };
+}
+  
 function hostStartNewGame() {
   if (!isHost()) return;
   pendingPicks = [];
@@ -720,24 +754,36 @@ function hostStartNewGame() {
 
     const newBunker = {};
     BUNKER_TYPES.forEach(t => {
-      const list = PACK[t.key];
+      const list = PACK[t.key] || DEFAULT_PACK[t.key];
       newBunker[t.key] = list[Math.floor(Math.random() * list.length)];
     });
 
     const decks = {};
-    CATEGORIES.forEach(c => decks[c.key] = shuffle(PACK[c.key]));
-    const actionDeck = shuffle(PACK.actions);
+    CATEGORIES.forEach(c => {
+      const source = (PACK[c.key] && PACK[c.key].length) ? PACK[c.key] : DEFAULT_PACK[c.key];
+      decks[c.key] = shuffle(source);
+    });
+    const actionSource = (PACK.actions && PACK.actions.length) ? PACK.actions : DEFAULT_PACK.actions;
+    const actionDeck = shuffle(actionSource);
 
     playersList.forEach((p, idx) => {
       const stats = {};
+      const bioInfo = resolveBiologyCard(decks.biology[idx % decks.biology.length]);
+
       CATEGORIES.forEach(c => {
-        stats[c.key] = { value: decks[c.key][idx % decks[c.key].length], revealed: false };
+        const val = c.key === 'biology' ? bioInfo.text : decks[c.key][idx % decks[c.key].length];
+        stats[c.key] = { value: val, revealed: false };
       });
+
       state.players[p.uid] = {
         ...p,
         order: idx,
         exiled: false,
         openedThisRound: 0,
+        age: bioInfo.age,
+        gender: bioInfo.gender,
+        isChild: bioInfo.isChild,
+        trauma: 0,
         stats,
         action: { value: actionDeck[idx % actionDeck.length], revealed: false, used: false }
       };
@@ -750,6 +796,8 @@ function hostStartNewGame() {
     state.activeTurnIdx = 0;
     state.turnStep = 'pick';
     state.turnsDoneInRound = 0;
+    state.votes = {};
+    state.votesRevealed = false;
     state.timerEnd = Date.now() + 60000;
     state.isPaused = false;
     state.pausedRemaining = 60;
