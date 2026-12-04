@@ -1538,7 +1538,8 @@ function renderAll() {
     }
 
     let childTraumaHtml = '';
-    if (p.isChild && !p.exiled) {
+    const bioRevealed = isMe || (p.stats && p.stats.biology && p.stats.biology.revealed) || phase.id === 'final';
+    if (p.isChild && !p.exiled && bioRevealed) {
       const tr = p.trauma || 0;
       const trLabel = tr === 0 ? '💚 Психика: Стабильна (0)' : tr === 1 ? '💛 Лёгкий стресс (1/2)' : `🧠 Психотравма (${tr})`;
       const hostBtns = host
