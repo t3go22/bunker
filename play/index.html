@@ -805,10 +805,10 @@ function hostStartNewGame() {
         gender: bioInfo.gender,
         isChild: bioInfo.isChild,
         trauma: 0,
-        stressSources,
+        stressLog: [],
+        stressSources: {},
         immuneThisVote: false,
         silencedThisRound: false,
-        stressLog,
         stats,
         action: { value: actionDeck[idx % actionDeck.length], revealed: false, used: false }
       };
