@@ -1519,7 +1519,6 @@ function evaluateCardStress(state, ownerUid, statKey, cardText) {
       }
     });
   }
-}
   // 4. Антистресс и лекарства (вскрытие полезных карт снижает напряжение у уязвимых игроков)
   const isCalming = /психолог|педагог|воспитател|аниматор|плюшев|акул|игрушк|гитар|музык|плеер|шоколад|сладост|настольн|книг|манг|питомец|собак|попуга/.test(lower);
   if (isCalming) {
@@ -1544,7 +1543,7 @@ function evaluateCardStress(state, ownerUid, statKey, cardText) {
       }
     });
   }
-
+}
 function adjustChildTrauma(uid, delta) {
   if (!isHost()) return;
   mutateState(state => {
