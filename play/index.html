@@ -1058,55 +1058,128 @@ function updateTimerDisplay() {
   pBtn.textContent = roomData.isPaused ? `▶ Снять паузу (${vCount}/2)` : `⏸ Пауза (${vCount}/2)`;
 }
 
-function applyActionCardEffect(state, ownerUid, actionText) {
+let pendingActionTarget = null; // { ownerUid, actionText, effectType, statKey }
+
+function detectStatKey(lower) {
+  if (lower.includes('здоровь')) return 'health';
+  if (lower.includes('факт')) return 'fact';
+  if (lower.includes('професси')) return 'profession';
+  if (lower.includes('биологи')) return 'biology';
+  if (lower.includes('фоби')) return 'phobia';
+  if (lower.includes('хобби')) return 'hobby';
+  if (lower.includes('телосложен')) return 'bodyType';
+  if (lower.includes('рюкзак')) return 'backpack';
+  if (lower.includes('багаж')) return 'heavyBaggage';
+  return null;
+}
+
+function executeActionEffect(state, ownerUid, actionText, targetUid = null) {
   if (!actionText) return;
   const lower = actionText.toLowerCase();
   const list = getSortedPlayers(state);
+  const owner = state.players[ownerUid];
+  const target = targetUid ? state.players[targetUid] : null;
+  const statKey = detectStatKey(lower);
 
-  // 1. Авто-иммунитет на голосование
-  if (lower.includes('иммунитет')) {
-    const owner = state.players[ownerUid];
-    if (owner && !owner.exiled) owner.immuneThisVote = true;
+  // 1. Иммунитет на голосование
+  if (lower.includes('иммунитет') && owner && !owner.exiled) {
+    owner.immuneThisVote = true;
   }
 
-  // 2. Массовое вскрытие характеристик у всех живых игроков
-  const isForAll = /все игроки|все за столом|у всех/.test(lower);
-  if (isForAll) {
-    let targetKey = null;
-    if (lower.includes('здоровь')) targetKey = 'health';
-    else if (lower.includes('факт')) targetKey = 'fact';
-    else if (lower.includes('професси')) targetKey = 'profession';
-    else if (lower.includes('биологи')) targetKey = 'biology';
-    else if (lower.includes('фоби')) targetKey = 'phobia';
-    else if (lower.includes('хобби')) targetKey = 'hobby';
-    else if (lower.includes('телосложен')) targetKey = 'bodyType';
-    else if (lower.includes('рюкзак')) targetKey = 'backpack';
-    else if (lower.includes('багаж')) targetKey = 'heavyBaggage';
+  // 2. Вето / Отмена изгнания (если кто-то уже выбыл в текущем голосовании)
+  if (/вето|отмени изгнание|спаси/.test(lower) && target && target.exiled) {
+    target.exiled = false;
+  }
 
-    if (targetKey) {
-      list.forEach(pl => {
-        if (!pl.exiled && pl.stats && pl.stats[targetKey]) {
-          pl.stats[targetKey].revealed = true;
-        }
-      });
+  // 3. Обмен характеристикой с выбранным игроком
+  if (/поменяйся|обменяйся/.test(lower) && owner && target && statKey) {
+    if (owner.stats && target.stats && owner.stats[statKey] && target.stats[statKey]) {
+      const tempVal = owner.stats[statKey].value;
+      owner.stats[statKey].value = target.stats[statKey].value;
+      target.stats[statKey].value = tempVal;
     }
+    return;
+  }
+
+  // 4. Конфискация / уничтожение карты у цели
+  if (/забери|конфискац|уничтож/.test(lower) && target && statKey) {
+    if (target.stats && target.stats[statKey]) {
+      target.stats[statKey].value = '❌ Изъято / Пусто (карта действия)';
+      target.stats[statKey].revealed = true;
+    }
+    return;
+  }
+
+  // 5. Таргетное вскрытие карты у одного выбранного игрока
+  if (target && statKey && target.stats && target.stats[statKey]) {
+    target.stats[statKey].revealed = true;
+    return;
+  }
+
+  // 6. Массовое вскрытие у всех живых игроков
+  if (/все игроки|все за столом|у всех/.test(lower) && statKey) {
+    list.forEach(pl => {
+      if (!pl.exiled && pl.stats && pl.stats[statKey]) {
+        pl.stats[statKey].revealed = true;
+      }
+    });
   }
 }
 
 function toggleActionUsed(event, uid) {
   event.stopPropagation();
   if (uid !== myId && !isHost()) return;
-  mutateState(state => {
-    const p = state.players[uid];
-    if (!p || !p.action) return;
-    p.action.used = !p.action.used;
-    p.action.revealed = true;
+  const p = roomData && roomData.players[uid];
+  if (!p || !p.action) return;
 
-    if (p.action.used) {
-      addTraumaToAliveChildren(state, 1);
-      applyActionCardEffect(state, uid, p.action.value);
-    }
+  // Если карта уже использована — даём Хосту/владельцу отменить статус
+  if (p.action.used) {
+    mutateState(state => {
+      const pl = state.players[uid];
+      if (pl && pl.action) pl.action.used = false;
+    });
+    return;
+  }
+
+  const text = p.action.value || '';
+  const lower = text.toLowerCase();
+  const needsTarget = /выбранн|любого игрока|любого участника|у одного|поменяйся|обменяйся|забери|конфискац|вето|отмени изгнание/.test(lower)
+    && !/все игроки|все за столом|у всех/.test(lower);
+
+  if (needsTarget) {
+    pendingActionTarget = { ownerUid: uid, actionText: text };
+    renderAll();
+    return;
+  }
+
+  mutateState(state => {
+    const pl = state.players[uid];
+    if (!pl || !pl.action) return;
+    pl.action.used = true;
+    pl.action.revealed = true;
+    addTraumaToAliveChildren(state, 1);
+    executeActionEffect(state, uid, text, null);
   });
+}
+
+function confirmActionTarget(targetUid) {
+  if (!pendingActionTarget) return;
+  const { ownerUid, actionText } = pendingActionTarget;
+  pendingActionTarget = null;
+
+  mutateState(state => {
+    const pl = state.players[ownerUid];
+    if (!pl || !pl.action) return;
+    pl.action.used = true;
+    pl.action.revealed = true;
+    addTraumaToAliveChildren(state, 1);
+    executeActionEffect(state, ownerUid, actionText, targetUid);
+  });
+}
+
+function cancelActionTarget() {
+  pendingActionTarget = null;
+  renderAll();
 }
 
 
@@ -1523,6 +1596,14 @@ function renderAll() {
 
   document.getElementById('phaseTitle').textContent = phase.title + stepHint;
   document.getElementById('phaseDesc').innerHTML = phase.id === 'final'   ? phase.desc + calculateFinalOutcome()   : phase.desc;
+  if (pendingActionTarget) {
+  document.getElementById('phaseDesc').innerHTML = `
+    <div style="padding:10px; background:rgba(116,42,42,0.85); border:1px solid #f56565; border-radius:8px; color:#fff; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+      <span>🎯 <b>Выберите цель для карты:</b> \${pendingActionTarget.actionText}</span>
+      <button class="exile-btn" onclick="cancelActionTarget()">✕ Отменить выбор</button>
+    </div>
+  `;
+}
   document.getElementById('nextPhaseBtn').style.display = host ? '' : 'none';
   document.querySelector('button[onclick="prevPhase()"]').style.display = host ? '' : 'none';
   document.getElementById('timerStartBtn').style.display = host ? '' : 'none';
@@ -1645,6 +1726,20 @@ function renderAll() {
         <span>${trLabel}</span><div>${hostBtns}</div>
       </div>`;
     }
+     let targetActionHtml = '';
+     if (pendingActionTarget) {
+     const lowerAct = pendingActionTarget.actionText.toLowerCase();
+     const isVeto = /вето|отмени изгнание|спаси/.test(lowerAct);
+     const canTargetThis = isVeto ? p.exiled : (!p.exiled && p.uid !== pendingActionTarget.ownerUid);
+     if (canTargetThis) {
+       targetActionHtml = `
+         <button class="vote-btn" style="background:#553c9a; border-color:#9f7aea; color:#fff; margin-top:6px;" onclick="confirmActionTarget('\${p.uid}')">
+           🎯 Выбрать целью для карты действия
+       </button>
+     `;
+   }
+ }
+
     
     let voteHtml = '';
     if (isVotePhase && !p.exiled) {
@@ -1681,6 +1776,7 @@ function renderAll() {
       ${statsHtml}
       ${actionHtml}
       ${childTraumaHtml}
+      ${targetActionHtml}
       ${voteHtml}
     `;
     grid.appendChild(card);
