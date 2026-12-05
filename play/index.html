@@ -958,6 +958,7 @@ function advanceToNextPhase(state) {
   }
   nextIdx = Math.max(0, Math.min(PHASES.length - 1, nextIdx));
   const phase = PHASES[nextIdx];
+  const hasMentor = list.some(pl => !pl.exiled && pl.stats && pl.stats.profession && pl.stats.profession.revealed && /капеллан|психолог|священник|пастор|воспитател/.test((pl.stats.profession.value || '').toLowerCase()));
 
   state.phaseIdx = nextIdx;
   state.turnsDoneInRound = 0;
@@ -986,10 +987,11 @@ function advanceToNextPhase(state) {
 
       // Пассивная адаптация психики между раундами (-0.5)
       if (!p.exiled && (p.isChild || isParanoid(p)) && (p.trauma || 0) > 0 && phase.limit > 0) {
-        const calm = Math.min(p.trauma, 0.5);
+        const calmStep = hasMentor ? 1.0 : 0.5;
+        const calm = Math.min(p.trauma, calmStep);
         p.trauma = Math.round((p.trauma - calm) * 10) / 10;
         p.stressLog = p.stressLog || [];
-        p.stressLog.push(`Адаптация за спокойный перерыв (-${calm})`);
+        p.stressLog.push(hasMentor ? `Духовная/моральная поддержка наставника (-${calm})` : `Адаптация за спокойный перерыв (-${calm})`);
       }
 
       // Если зверолюдов в живых больше нет — аллергия постепенно проходит (-1.0)
@@ -1563,7 +1565,7 @@ function evaluateCardStress(state, ownerUid, statKey, cardText) {
   }
 
   // 4. Антистресс и лекарства (вскрытие полезных карт снижает напряжение у уязвимых игроков)
-  const isCalming = /психолог|педагог|воспитател|аниматор|плюшев|акул|игрушк|гитар|музык|плеер|шоколад|сладост|настольн|книг|манг|питомец|собак|попуга/.test(lower);
+  const isCalming = /психолог|педагог|воспитател|аниматор|капеллан|плюшев|акул|игрушк|гитар|музык|плеер|шоколад|сладост|настольн|книг|манг|питомец|собак|попуга/.test(lower);
   if (isCalming) {
     getSortedPlayers(state).forEach(pl => {
       if (!pl.exiled && (pl.isChild || isParanoid(pl)) && (pl.trauma || 0) > 0) {
@@ -1607,7 +1609,7 @@ function calculateFinalOutcome() {
   const notes = [];
 
   const hasDoctor = survivors.some(p => p.stats && /врач|хирург|медик|ветеринар|лекарь/i.test(p.stats.profession.value));
-  const hasPsych = survivors.some(p => p.stats && /психолог|психотерапевт|психиатр/i.test(p.stats.profession.value));
+  const hasPsych = survivors.some(p => p.stats && /психолог|капеллан|психотерапевт|психиатр/i.test(p.stats.profession.value));
 
   if (hasDoctor) {
     chance += 15;
