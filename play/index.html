@@ -958,7 +958,7 @@ function advanceToNextPhase(state) {
   }
   nextIdx = Math.max(0, Math.min(PHASES.length - 1, nextIdx));
   const phase = PHASES[nextIdx];
-  const hasMentor = list.some(pl => !pl.exiled && pl.stats && pl.stats.profession && pl.stats.profession.revealed && /капеллан|психолог|священник|пастор|воспитател/.test((pl.stats.profession.value || '').toLowerCase()));
+  const hasMentor = list.some(pl => !pl.exiled && pl.stats && pl.stats.profession && pl.stats.profession.revealed && /капеллан|психолог|священник|пастор|воспитател|художник|комикс/.test((pl.stats.profession.value || '').toLowerCase()));
 
   state.phaseIdx = nextIdx;
   state.turnsDoneInRound = 0;
@@ -1382,23 +1382,29 @@ function applyVoteOutcome(state) {
     if (counts[targetId] > max) max = counts[targetId];
   });
 
-  if (max === 0) return;
+  if (max === 0) {
+    state.autoNextPhaseAt = Date.now() + 5000;
+    return;
+  }
+
   const leaders = Object.keys(counts).filter(uid => counts[uid] === max);
 
   if (leaders.length === 1 && state.players[leaders[0]]) {
-    // Явный лидер один — изгоняем
     const exiledPlayer = state.players[leaders[0]];
     exiledPlayer.exiled = true;
     state.tieCandidates = null;
     addStressToPlayers(state, { childAmount: 1.0, paranoidAmount: 0.5, reason: 'Изгнание выжившего на голосовании' });
     relieveStressFromSource(state, exiledPlayer.uid, exiledPlayer.name);
 
-    checkAndTriggerFinal(state);
+    const isFinal = checkAndTriggerFinal(state);
+    if (!isFinal) {
+      state.autoNextPhaseAt = Date.now() + 6000;
+    }
   } else if (leaders.length > 1) {
-    // Спорный момент (ничья между лидерами) — запускаем переголосование с речью 60с!
     state.tieCandidates = leaders;
     state.votes = {};
     state.votesRevealed = false;
+    state.autoNextPhaseAt = null;
     state.timerEnd = Date.now() + 60000;
     state.isPaused = false;
     state.pausedRemaining = 60;
@@ -1524,7 +1530,7 @@ function evaluateCardStress(state, ownerUid, statKey, cardText) {
 
   //1 Жуткие карты пугают детей и параноиков, кроме случаев вскрытия чужой Фобии.
   if (statKey !== 'phobia') {
-    const isShocking = /варп|киборг|андроид|нургл|мутант|маньяк|убийц|каннибал|шизофрен|психоз|труп|зараж|чум|радиац|проклят|демон|некро|безум|кровь|пыток/.test(lower);
+    const isShocking = /варп|киборг|андроид|нургл|мутант|маньяк|убийц|художник|комикс|каннибал|шизофрен|психоз|труп|зараж|чум|радиац|проклят|демон|некро|безум|кровь|пыток/.test(lower);
 
     if (isShocking) {
       addStressToPlayers(state, {
@@ -1755,6 +1761,18 @@ setInterval(() => {
   if (!isHost() || !roomData || botActionLock) return;
   const phase = PHASES[roomData.phaseIdx || 0];
   if (!phase || phase.id === 'lobby' || phase.id === 'final') return;
+    // Автоматический переход на следующий этап через 6 секунд после вскрытия итогов голосования
+  if (phase.id.startsWith('v') && roomData.votesRevealed && !roomData.tieCandidates && roomData.autoNextPhaseAt) {
+    if (Date.now() >= roomData.autoNextPhaseAt) {
+      botActionLock = true;
+      mutateState(state => {
+        if (state.votesRevealed && !state.tieCandidates && state.autoNextPhaseAt && Date.now() >= state.autoNextPhaseAt) {
+          advanceToNextPhase(state);
+        }
+      }).finally(() => { botActionLock = false; });
+      return;
+    }
+  }
 
   const list = getSortedPlayers(roomData);
 
