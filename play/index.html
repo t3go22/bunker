@@ -1161,7 +1161,18 @@ function executeActionEffect(state, ownerUid, actionText, targetUids = []) {
     target.exiled = false;
     return;
   }
-
+  // 3.1 Запасной план (если владельца изгнали — забирает с собой выбранного живого игрока)
+  if (/запасной план|забрать с собой|утащить за собой/.test(lower) && target && !target.exiled) {
+    target.exiled = true;
+    addStressToPlayers(state, {
+      childAmount: 1.0,
+      paranoidAmount: 0.5,
+      reason: 'Запасной план: игрок забран с собой при изгнании'
+    });
+    relieveStressFromSource(state, target.uid, target.name);
+    checkAndTriggerFinal(state);
+    return;
+  }
   // 3.5 Переброс (реролл) характеристики
   if (/переброс|передай новую|замени.*карт|смени.*карт/.test(lower) && statKey) {
     const recipient = target || owner;
@@ -1241,8 +1252,16 @@ function toggleActionUsed(event, uid) {
 
   const text = p.action.value || '';
   const lower = text.toLowerCase();
+
+  // Защита: «Запасной план» можно активировать только после того, как владельца изгнали
+  const isLastStand = /запасной план|забрать с собой|утащить за собой|если тебя изгоняют/.test(lower);
+  if (isLastStand && !p.exiled) {
+    alert('Эту карту можно применить только в тот момент, когда вас изгоняют из бункера!');
+    return;
+  }
+
   const isTwoTargets = /двух|двоих|между двумя|бунт на корабле/.test(lower);
-  const needsTarget = isTwoTargets || (
+  const needsTarget = isTwoTargets || isLastStand || (
     /выбери|выбранн|любого игрока|любого участника|у одного|поменя|обменя|забери|конфискац|вето|отмени.*изгнани|обнимашк/.test(lower)
     && !/все игроки|все за столом|у всех/.test(lower)
   );
@@ -2097,9 +2116,18 @@ function renderAll() {
       if (!canSeeAct) actClasses.push('secret-card');
 
       const actText = canSeeAct ? act.value : '🔒 Секретная карта действия';
-      const useBtn = isMe
-  ? `<button class="use-action-btn" ${act.used ? 'disabled style="opacity:0.5; cursor:not-allowed;"' : ''} onclick="toggleActionUsed(event, '${p.uid}')">${act.used ? '✓ Использовано' : 'Вскрыть и применить'}</button>`
-  : '';
+      const isLastStandCard = /запасной план|забрать с собой|утащить за собой|если тебя изгоняют/.test((act.value || '').toLowerCase());
+      const lockedUntilExile = isLastStandCard && !p.exiled && !act.used;
+      const btnText = act.used
+        ? '✓ Использовано'
+        : lockedUntilExile
+          ? '🔒 Только при изгнании'
+          : 'Вскрыть и применить';
+
+     const useBtn = isMe
+      ? `<button class="use-action-btn" ${(act.used || lockedUntilExile) ? 'disabled style="opacity:0.5; cursor:not-allowed;"' : ''} onclick="toggleActionUsed(event, '${p.uid}')">${btnText}</button>`
+      : '';
+
 
       actionHtml = `
         <div class="${actClasses.join(' ')}">
