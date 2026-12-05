@@ -959,6 +959,9 @@ function advanceToNextPhase(state) {
   nextIdx = Math.max(0, Math.min(PHASES.length - 1, nextIdx));
   const phase = PHASES[nextIdx];
   const hasMentor = list.some(pl => !pl.exiled && pl.stats && pl.stats.profession && pl.stats.profession.revealed && /капеллан|психолог|священник|пастор|воспитател|художник|комикс/.test((pl.stats.profession.value || '').toLowerCase()));
+  const hasBoardGameOrLeisure = list.some(pl => !pl.exiled && pl.stats && ['backpack', 'heavyBaggage', 'hobby'].some(k =>
+  pl.stats[k] && pl.stats[k].revealed && /монопол|настольн|гитар|плюшев|акул|музык|плеер|книг|манг/.test((pl.stats[k].value || '').toLowerCase())
+));
 
   state.phaseIdx = nextIdx;
   state.turnsDoneInRound = 0;
@@ -985,14 +988,21 @@ function advanceToNextPhase(state) {
         p.stressLog.push('Аллергия на шерсть зверолюда в бункере (+0.75)');
       }
 
-      // Пассивная адаптация психики между раундами (-0.5)
-      if (!p.exiled && (p.isChild || isParanoid(p)) && (p.trauma || 0) > 0 && phase.limit > 0) {
-        const calmStep = hasMentor ? 1.0 : 0.5;
-        const calm = Math.min(p.trauma, calmStep);
-        p.trauma = Math.round((p.trauma - calm) * 10) / 10;
-        p.stressLog = p.stressLog || [];
-        p.stressLog.push(hasMentor ? `Духовная/моральная поддержка наставника (-${calm})` : `Адаптация за спокойный перерыв (-${calm})`);
-      }
+     // Пассивная адаптация психики между раундами (-0.5 базово, +0.5 за наставника, +0.5 за Монополию/досуг)
+     if (!p.exiled && (p.isChild || isParanoid(p)) && (p.trauma || 0) > 0 && phase.limit > 0) {
+       const calmStep = 0.5 + (hasMentor ? 0.5 : 0) + (hasBoardGameOrLeisure ? 0.5 : 0);
+       const calm = Math.min(p.trauma, calmStep);
+       p.trauma = Math.round((p.trauma - calm) * 10) / 10;
+       p.stressLog = p.stressLog || [];
+       const reasonText = hasBoardGameOrLeisure && hasMentor
+         ? `Наставник и совместный досуг/Монополия (-${calm})`
+         : hasBoardGameOrLeisure
+           ? `Вечер за Монополией/настолкой разрядил обстановку (-${calm})`
+           : hasMentor
+             ? `Духовная/моральная поддержка наставника (-${calm})`
+             : `Адаптация за спокойный перерыв (-${calm})`;
+       p.stressLog.push(reasonText);
+   }
 
       // Если зверолюдов в живых больше нет — аллергия постепенно проходит (-1.0)
       if (!hasAliveBeast && !p.exiled && hasFurAllergy(p) && (p.trauma || 0) > 0 && phase.limit > 0) {
