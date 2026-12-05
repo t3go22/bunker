@@ -911,21 +911,16 @@ function handleTurnButton() {
       const doneCount = (state.turnsDoneInRound || 0) + 1;
 
       if (doneCount >= aliveCount) {
-        const nextIdx = Math.min(PHASES.length - 1, (state.phaseIdx || 0) + 1);
-        state.phaseIdx = nextIdx;
-        state.turnsDoneInRound = 0;
+        advanceToNextPhase(state);
+      } else {
+        state.turnsDoneInRound = doneCount;
+        state.activeTurnIdx = getNextAliveIdx(freshList, state.activeTurnIdx || 0);
         state.turnStep = 'pick';
-        state.timerEnd = 0;
+        state.timerEnd = Date.now() + 60000;
         state.isPaused = false;
         state.pausedRemaining = 60;
         state.pauseVotes = {};
-        state.votes = {};
-        state.votesRevealed = false;
-        state.tieCandidates = null;
-        freshList.forEach(p => {
-          p.openedThisRound = 0;
-          p.immuneThisVote = false;
-        });
+      });
       } else {
         state.turnsDoneInRound = doneCount;
         state.activeTurnIdx = getNextAliveIdx(freshList, state.activeTurnIdx || 0);
@@ -938,23 +933,60 @@ function handleTurnButton() {
     });
   }
 }
+  
+function advanceToNextPhase(state) {
+  const list = getSortedPlayers(state);
+  const alive = list.filter(pl => !pl.exiled).length;
+  const seats = Math.max(1, Math.floor(list.length / 2));
+  const curPhase = PHASES[state.phaseIdx || 0];
+
+  let nextIdx = (state.phaseIdx || 0) + 1;
+  if (curPhase && curPhase.id === 'v_ot' && alive > seats) {
+    nextIdx = PHASES.findIndex(ph => ph.id === 'overtime');
+  }
+  if (PHASES[nextIdx] && PHASES[nextIdx].id === 'final' && alive > seats && list.length >= 2) {
+    nextIdx = PHASES.findIndex(ph => ph.id === 'overtime');
+  }
+  nextIdx = Math.max(0, Math.min(PHASES.length - 1, nextIdx));
+  const phase = PHASES[nextIdx];
+
+  state.phaseIdx = nextIdx;
+  state.turnsDoneInRound = 0;
+  state.turnStep = 'pick';
+  state.isPaused = false;
+  state.pausedRemaining = 60;
+  state.pauseVotes = {};
+  state.votes = {};
+  state.votesRevealed = false;
+  state.tieCandidates = null;
+
+  list.forEach(p => {
+    p.openedThisRound = 0;
+    p.immuneThisVote = false;
+    p.silencedThisRound = false;
+    if (phase.id === 'final' && !p.exiled && p.stats) {
+      CATEGORIES.forEach(c => { if (p.stats[c.key]) p.stats[c.key].revealed = true; });
+      if (p.action) p.action.revealed = true;
+    }
+  });
+
+  if (phase.limit > 0 && list.length > 0) {
+    const nextStart = getNextAliveIdx(list, state.roundStartIdx || 0);
+    state.roundStartIdx = nextStart;
+    state.activeTurnIdx = nextStart;
+    state.timerEnd = Date.now() + 60000;
+  } else {
+    state.timerEnd = 0;
+  }
+}
 
 function nextPhase() {
-
   if (!isHost()) return;
   pendingPicks = [];
   mutateState(state => {
-    const list = getSortedPlayers(state);
-    const alive = list.filter(pl => !pl.exiled).length;
-    const seats = Math.max(1, Math.floor(list.length / 2));
-    const curPhase = PHASES[state.phaseIdx || 0];
-
-    let nextIdx = (state.phaseIdx || 0) + 1;
-
-    // Если прошли овертайм-голосование, но выживших всё ещё больше половины — возвращаемся в овертайм
-    if (curPhase && curPhase.id === 'v_ot' && alive > seats) {
-      nextIdx = PHASES.findIndex(ph => ph.id === 'overtime');
-    }
+    advanceToNextPhase(state);
+  });
+}
 
     // Не пускаем в Финал раньше времени, если выживших больше 50%
     if (PHASES[nextIdx] && PHASES[nextIdx].id === 'final' && alive > seats && list.length >= 2) {
@@ -1092,11 +1124,11 @@ function executeActionEffect(state, ownerUid, actionText, targetUid = null) {
     return;
   }
 
-  // 3. Вето / Отмена изгнания
-  if (/вето|отмени изгнание|спаси/.test(lower) && target && target.exiled) {
+  // 3. Вето / Отмена изгнания (в любом падеже: изгнание / изгнании)
+  if (/вето|отмени.*изгнани|спаси/.test(lower) && target && target.exiled) {
     target.exiled = false;
     return;
-  }
+}
 
   // 4. Обмен характеристикой с выбранным игроком
   if (/поменяйся|обменяйся/.test(lower) && owner && target && statKey) {
@@ -1144,8 +1176,8 @@ function toggleActionUsed(event, uid) {
 
   const text = p.action.value || '';
   const lower = text.toLowerCase();
-  const needsTarget = /выбери|выбранн|любого игрока|любого участника|у одного|поменяйся|обменяйся|забери|конфискац|вето|отмени изгнание/.test(lower)
-    && !/все игроки|все за столом|у всех/.test(lower);
+  const needsTarget = /выбери|выбранн|любого игрока|любого участника|у одного|поменяйся|обменяйся|забери|конфискац|вето|отмени.*изгнани/.test(lower)
+  && !/все игроки|все за столом|у всех/.test(lower);
 
   if (needsTarget) {
     pendingActionTarget = { ownerUid: uid, actionText: text };
@@ -1481,22 +1513,16 @@ setInterval(() => {
           const doneCount = (state.turnsDoneInRound || 0) + 1;
 
           if (doneCount >= aliveCount) {
-            const seats = Math.max(1, Math.floor(freshList.length / 2));
-            let nextIdx = Math.min(PHASES.length - 1, (state.phaseIdx || 0) + 1);
-            if (PHASES[nextIdx] && PHASES[nextIdx].id === 'final' && aliveCount > seats) {
-              nextIdx = PHASES.findIndex(ph => ph.id === 'overtime');
-            }
-            state.phaseIdx = nextIdx;
-            state.turnsDoneInRound = 0;
+            advanceToNextPhase(state);
+          } else {
+            state.turnsDoneInRound = doneCount;
+            state.activeTurnIdx = getNextAliveIdx(freshList, state.activeTurnIdx || 0);
             state.turnStep = 'pick';
-            state.timerEnd = 0;
-            state.votes = {};
-            state.votesRevealed = false;
-            state.tieCandidates = null;
-            freshList.forEach(p => {
-              p.openedThisRound = 0;
-              p.immuneThisVote = false;
-            });
+            state.timerEnd = Date.now() + 60000;
+            state.isPaused = false;
+            state.pausedRemaining = 60;
+            state.pauseVotes = {};
+          });
           } else {
             state.turnsDoneInRound = doneCount;
             state.activeTurnIdx = getNextAliveIdx(freshList, state.activeTurnIdx || 0);
@@ -1732,7 +1758,7 @@ function renderAll() {
      let targetActionHtml = '';
      if (pendingActionTarget) {
      const lowerAct = pendingActionTarget.actionText.toLowerCase();
-     const isVeto = /вето|отмени изгнание|спаси/.test(lowerAct);
+     const isVeto = /вето|отмени.*изгнани|спаси/.test(lowerAct);
      const canTargetThis = isVeto ? p.exiled : (!p.exiled && p.uid !== pendingActionTarget.ownerUid);
      if (canTargetThis) {
        targetActionHtml = `
