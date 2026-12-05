@@ -926,10 +926,21 @@ function handleTurnButton() {
           p.openedThisRound = 0;
           p.immuneThisVote = false;
         });
+      } else {
+        state.turnsDoneInRound = doneCount;
+        state.activeTurnIdx = getNextAliveIdx(freshList, state.activeTurnIdx || 0);
+        state.turnStep = 'pick';
+        state.timerEnd = Date.now() + 60000;
+        state.isPaused = false;
+        state.pausedRemaining = 60;
+        state.pauseVotes = {};
       }
+    });
+  }
 }
 
 function nextPhase() {
+
   if (!isHost()) return;
   pendingPicks = [];
   mutateState(state => {
