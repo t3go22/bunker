@@ -1419,15 +1419,17 @@ function evaluateCardStress(state, ownerUid, statKey, cardText) {
   if (!cardText) return;
   const lower = cardText.toLowerCase();
 
-  // 1. Шокирующие / сверхъестественные карточки -> бьют по Детям (+1.5) и Параноикам (+1.0)
-  const isShocking = /варп|киборг|андроид|нургл|мутант|маньяк|убийц|каннибал|шизофрен|психоз|труп|зараж|чум|радиац|проклят|демон|некро|безум|кровь|пыток/.test(lower);
-  if (isShocking) {
-    addStressToPlayers(state, {
-      childAmount: 1.5,
-      paranoidAmount: 1.0,
-      filterFn: pl => pl.uid !== ownerUid,
-      reason: 'Жуткая карта: ' + cardText.slice(0, 28)
-    });
+  // 1. Шокирующие / сверхъестественные карточки (игнорируем чужие Фобии, чтобы страх соседа не пугал детей)
+  if (statKey !== 'phobia') {
+    const isShocking = /варп|киборг|андроид|нургл|мутант|маньяк|убийц|каннибал|шизофрен|психоз|труп|зараж|чум|радиац|проклят|демон|некро|безум|кровь|пыток/.test(lower);
+    if (isShocking) {
+      addStressToPlayers(state, {
+        childAmount: 1.5,
+        paranoidAmount: 1.0,
+        filterFn: pl => pl.uid !== ownerUid,
+        reason: 'Жуткая карта: ' + cardText.slice(0, 28)
+      });
+    }
   }
 
   // 2. Криминальные / сомнительные факты -> триггерят Параноиков (+1.0) и немного Детей (+0.5)
