@@ -1462,9 +1462,10 @@ function evaluateCardStress(state, ownerUid, statKey, cardText) {
   if (!cardText) return;
   const lower = cardText.toLowerCase();
 
-  // 1. Шокирующие / сверхъестественные карточки (игнорируем чужие Фобии, чтобы страх соседа не пугал детей)
+  //1 Жуткие карты пугают детей и параноиков, кроме случаев вскрытия чужой Фобии.
   if (statKey !== 'phobia') {
     const isShocking = /варп|киборг|андроид|нургл|мутант|маньяк|убийц|каннибал|шизофрен|психоз|труп|зараж|чум|радиац|проклят|демон|некро|безум|кровь|пыток/.test(lower);
+
     if (isShocking) {
       addStressToPlayers(state, {
         childAmount: 1.5,
@@ -1474,22 +1475,25 @@ function evaluateCardStress(state, ownerUid, statKey, cardText) {
         sourceUid: ownerUid
       });
     }
+  }
 
-  // 2. Криминальные / сомнительные факты -> триггерят Параноиков (+1.0) и немного Детей (+0.5)
+  //2 Криминальные / сомнительные факты также повышают стресс.
   const isSuspicious = /сидел|судим|хулиганств|тюрьм|вор|бандит|мошенник|нарко|алкогол|оружи|сект|преступ/.test(lower);
+
   if (isSuspicious) {
-    addStressToPlayers(state, {      
+    addStressToPlayers(state, {
       childAmount: 0.5,
       paranoidAmount: 1.0,
       filterFn: pl => pl.uid !== ownerUid,
-      reason: 'Подозрительный факт: ' + cardText.slice(0, 28)
+      reason: 'Подозрительный факт: ' + cardText.slice(0, 28),
       sourceUid: ownerUid
-  });}
-  
+    });
+  }
 
-  // 3. Реакция «Аллергия на шерсть + Зверолюд» при вскрытии любой из этих двух карт
+  //3 Реакция «Аллергия на шерсть + Зверолюд».
   const list = getSortedPlayers(state).filter(p => !p.exiled);
   const hasAliveBeast = list.some(p => isBeastkin(p));
+
   if (hasAliveBeast && (isBeastkin(state.players[ownerUid]) || hasFurAllergy(state.players[ownerUid]))) {
     list.forEach(pl => {
       if (hasFurAllergy(pl)) {
@@ -1499,6 +1503,7 @@ function evaluateCardStress(state, ownerUid, statKey, cardText) {
       }
     });
   }
+}
 
 function adjustChildTrauma(uid, delta) {
   if (!isHost()) return;
