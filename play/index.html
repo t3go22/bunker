@@ -1396,7 +1396,9 @@ function isBeastkin(player) {
   return /фурри|зверолюд|кото-|кошко-|лис|волк|волчиц|медвед|антропоморф/.test(bio);
 }
 
-function addStressToPlayers(state, { childAmount = 0, paranoidAmount = 0, filterFn = null, reason = '' } = {}) {
+
+
+function addStressToPlayers(state, { childAmount = 0, paranoidAmount = 0, filterFn = null, reason = 'Событие за столом' } = {}) {
   getSortedPlayers(state).forEach(pl => {
     if (pl.exiled) return;
     if (filterFn && !filterFn(pl)) return;
@@ -1630,8 +1632,13 @@ setInterval(() => {
             bot.action.revealed = true;
             const actText = (bot.action.value || '').toLowerCase();
             if (/забери|конфискац|уничтож|поменяйся|обменяйся|молчать|тихий час|карантин|украд|краж/.test(actText)) {
-              addStressToPlayers(state, { childAmount: 1.5, paranoidAmount: 1.0 });
-            }
+              addStressToPlayers(state, {
+                childAmount: 1.5,
+                paranoidAmount: 1.0,
+                reason: 'Жестокая/радикальная карта действия'
+            });
+}
+
             executeActionEffect(state, bot.uid, bot.action.value, null);
           }
 
