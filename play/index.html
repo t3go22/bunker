@@ -1079,6 +1079,30 @@ function executeActionEffect(state, ownerUid, actionText, targetUid = null) {
     target.exiled = false;
     return;
 }
+  
+  // 3.5 Переброс (реролл) характеристики у выбранной цели (или у себя)
+  if (/переброс|передай новую|замени.*карт|смени.*карт/.test(lower) && statKey) {
+    const recipient = target || owner;
+    if (recipient && recipient.stats && recipient.stats[statKey]) {
+      const sourceDeck = (PACK[statKey] && PACK[statKey].length) ? PACK[statKey] : DEFAULT_PACK[statKey];
+      const currentVal = recipient.stats[statKey].value;
+      const candidates = sourceDeck.filter(item => item !== currentVal);
+      const pool = candidates.length > 0 ? candidates : sourceDeck;
+      const pickedRaw = pool[Math.floor(Math.random() * pool.length)];
+
+      if (statKey === 'biology') {
+        const bioInfo = resolveBiologyCard(pickedRaw);
+        recipient.stats.biology.value = bioInfo.text;
+        recipient.age = bioInfo.age;
+        recipient.gender = bioInfo.gender;
+        recipient.isChild = bioInfo.isChild;
+      } else {
+        recipient.stats[statKey].value = pickedRaw;
+      }
+      recipient.stats[statKey].revealed = true;
+    }
+    return;
+  }
 
   // 4. Обмен характеристикой с выбранным игроком
   if (/поменяйся|обменяйся/.test(lower) && owner && target && statKey) {
