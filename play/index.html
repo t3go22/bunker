@@ -1086,12 +1086,19 @@ function executeActionEffect(state, ownerUid, actionText, targetUid = null) {
     owner.immuneThisVote = true;
   }
 
-  // 2. Вето / Отмена изгнания (если кто-то уже выбыл в текущем голосовании)
-  if (/вето|отмени изгнание|спаси/.test(lower) && target && target.exiled) {
-    target.exiled = false;
+  // 2. Тихий час / Карантин (запрет речи на раунд для выбранной цели)
+  if (/молчать|пропускает обсуждение|тихий час|карантин/.test(lower) && target && !target.exiled) {
+    target.silencedThisRound = true;
+    return;
   }
 
-  // 3. Обмен характеристикой с выбранным игроком
+  // 3. Вето / Отмена изгнания
+  if (/вето|отмени изгнание|спаси/.test(lower) && target && target.exiled) {
+    target.exiled = false;
+    return;
+  }
+
+  // 4. Обмен характеристикой с выбранным игроком
   if (/поменяйся|обменяйся/.test(lower) && owner && target && statKey) {
     if (owner.stats && target.stats && owner.stats[statKey] && target.stats[statKey]) {
       const tempVal = owner.stats[statKey].value;
@@ -1101,7 +1108,7 @@ function executeActionEffect(state, ownerUid, actionText, targetUid = null) {
     return;
   }
 
-  // 4. Конфискация / уничтожение карты у цели
+  // 5. Конфискация / уничтожение карты у цели
   if (/забери|конфискац|уничтож/.test(lower) && target && statKey) {
     if (target.stats && target.stats[statKey]) {
       target.stats[statKey].value = '❌ Изъято / Пусто (карта действия)';
@@ -1110,13 +1117,13 @@ function executeActionEffect(state, ownerUid, actionText, targetUid = null) {
     return;
   }
 
-  // 5. Таргетное вскрытие карты у одного выбранного игрока
+  // 6. Таргетное вскрытие карты у одного выбранного игрока
   if (target && statKey && target.stats && target.stats[statKey]) {
     target.stats[statKey].revealed = true;
     return;
   }
 
-  // 6. Массовое вскрытие у всех живых игроков
+  // 7. Массовое вскрытие у всех живых игроков
   if (/все игроки|все за столом|у всех/.test(lower) && statKey) {
     list.forEach(pl => {
       if (!pl.exiled && pl.stats && pl.stats[statKey]) {
@@ -1132,18 +1139,12 @@ function toggleActionUsed(event, uid) {
   const p = roomData && roomData.players[uid];
   if (!p || !p.action) return;
 
-  // Если карта уже использована — даём Хосту/владельцу отменить статус
-  if (p.action.used) {
-    mutateState(state => {
-      const pl = state.players[uid];
-      if (pl && pl.action) pl.action.used = false;
-    });
-    return;
-  }
+  // Защита от абуза: использованную карту нельзя вернуть в исходное состояние
+  if (p.action.used) return;
 
   const text = p.action.value || '';
   const lower = text.toLowerCase();
-  const needsTarget = /выбранн|любого игрока|любого участника|у одного|поменяйся|обменяйся|забери|конфискац|вето|отмени изгнание/.test(lower)
+  const needsTarget = /выбери|выбранн|любого игрока|любого участника|у одного|поменяйся|обменяйся|забери|конфискац|вето|отмени изгнание/.test(lower)
     && !/все игроки|все за столом|у всех/.test(lower);
 
   if (needsTarget) {
@@ -1154,7 +1155,7 @@ function toggleActionUsed(event, uid) {
 
   mutateState(state => {
     const pl = state.players[uid];
-    if (!pl || !pl.action) return;
+    if (!pl || !pl.action || pl.action.used) return;
     pl.action.used = true;
     pl.action.revealed = true;
     addTraumaToAliveChildren(state, 1);
@@ -1702,7 +1703,9 @@ function renderAll() {
       if (!canSeeAct) actClasses.push('secret-card');
 
       const actText = canSeeAct ? act.value : '🔒 Секретная карта действия';
-      const useBtn = isMe ? `<button class="use-action-btn" onclick="toggleActionUsed(event, '${p.uid}')">${act.used ? 'Использовано' : 'Вскрыть и применить'}</button>` : '';
+      const useBtn = isMe
+  ? `<button class="use-action-btn" ${act.used ? 'disabled style="opacity:0.5; cursor:not-allowed;"' : ''} onclick="toggleActionUsed(event, '${p.uid}')">${act.used ? '✓ Использовано' : 'Вскрыть и применить'}</button>`
+  : '';
 
       actionHtml = `
         <div class="${actClasses.join(' ')}">
@@ -1760,6 +1763,7 @@ function renderAll() {
 
     const meBadge = isMe ? `<span class="me-badge">ВЫ</span>` : '';
     const turnBadge = isTurn ? `<span class="turn-badge">${step === 'pick' ? '🤔 ВЫБИРАЕТ' : '🎤 ГОВОРИТ'}</span>` : '';
+    const silenceBadge = p.silencedThisRound ? `<span class="turn-badge" style="background:#742a2a; color:#feb2b2;">🔇 МОЛЧИТ</span>` : '';
     const votedDot = (isVotePhase && !roomData.votesRevealed && votesObj[p.uid] && !p.exiled) ? `<span class="round-badge done">✓</span>` : '';
     const immuneBtn = (!p.exiled && (isMe || host))
       ? `<button class="exile-btn" style="background:${p.immuneThisVote ? '#2f855a' : '#2d3748'}; border-color:#48bb78;" title="Иммунитет на текущее голосование" onclick="toggleRoundImmunity('${p.uid}')">🛡️</button>`
@@ -1770,7 +1774,7 @@ function renderAll() {
       <div class="player-header">
         <span style="font-weight: bold; font-size: 1.05rem;">${p.name}</span>
         <div style="display:flex; gap:5px; align-items:center;">
-          ${meBadge}${turnBadge}${votedDot}${immuneBtn}${exileBtn}
+          ${meBadge}${turnBadge}${silenceBadge}${votedDot}${immuneBtn}${exileBtn}
         </div>
       </div>
       ${statsHtml}
