@@ -920,15 +920,6 @@ function handleTurnButton() {
         state.isPaused = false;
         state.pausedRemaining = 60;
         state.pauseVotes = {};
-      });
-      } else {
-        state.turnsDoneInRound = doneCount;
-        state.activeTurnIdx = getNextAliveIdx(freshList, state.activeTurnIdx || 0);
-        state.turnStep = 'pick';
-        state.timerEnd = Date.now() + 60000;
-        state.isPaused = false;
-        state.pausedRemaining = 60;
-        state.pauseVotes = {};
       }
     });
   }
@@ -1512,17 +1503,8 @@ setInterval(() => {
           const aliveCount = freshList.filter(p => !p.exiled).length;
           const doneCount = (state.turnsDoneInRound || 0) + 1;
 
-          if (doneCount >= aliveCount) {
+         if (doneCount >= aliveCount) {
             advanceToNextPhase(state);
-          } else {
-            state.turnsDoneInRound = doneCount;
-            state.activeTurnIdx = getNextAliveIdx(freshList, state.activeTurnIdx || 0);
-            state.turnStep = 'pick';
-            state.timerEnd = Date.now() + 60000;
-            state.isPaused = false;
-            state.pausedRemaining = 60;
-            state.pauseVotes = {};
-          });
           } else {
             state.turnsDoneInRound = doneCount;
             state.activeTurnIdx = getNextAliveIdx(freshList, state.activeTurnIdx || 0);
