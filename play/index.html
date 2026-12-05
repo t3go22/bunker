@@ -296,6 +296,31 @@
     background: linear-gradient(135deg, rgba(85, 60, 154, 0.35), rgba(26, 32, 44, 0.9));
     border: 1px solid rgba(159, 122, 234, 0.45);
   }
+  .has-tip { position: relative; cursor: help; }
+  .has-tip::after {
+    content: attr(data-tip);
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(-50%);
+    background: #141821;
+    color: #edf2f7;
+    border: 1px solid #4a5568;
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-size: 0.78rem;
+    line-height: 1.4;
+    width: max-content;
+    max-width: 260px;
+    white-space: pre-line;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.75);
+    z-index: 200;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s ease;
+    text-align: left;
+  }
+  .has-tip:hover::after { opacity: 1; }
 
 </style>
 </head>
@@ -954,8 +979,11 @@ function advanceToNextPhase(state) {
 }  
       const hasAliveBeast = list.some(pl => !pl.exiled && isBeastkin(pl));
       if (hasAliveBeast && !p.exiled && hasFurAllergy(p) && phase.limit > 0) {
-      p.trauma = Math.round(((p.trauma || 0) + 0.75) * 10) / 10;
+        p.trauma = Math.round(((p.trauma || 0) + 0.75) * 10) / 10;
+        p.stressLog = p.stressLog || [];
+        p.stressLog.push('Аллергия на шерсть зверолюда в бункере (+0.75)');
     }
+
   });
 
   if (phase.limit > 0 && list.length > 0) {
@@ -1062,6 +1090,24 @@ function executeActionEffect(state, ownerUid, actionText, targetUid = null) {
   const owner = state.players[ownerUid];
   const target = targetUid ? state.players[targetUid] : null;
   const statKey = detectStatKey(lower);
+   
+  // 0. Приоритетное лечение / удаление Фобии или Болезни («Обнимашки» лечат обоих, одиночные — выбранную цель)
+  if (/обнимашк|убери|избав|вылеч|исцел|сними/.test(lower) && statKey) {
+    const isMutual = /обнимашк|обоих|и у себя|взаимн/.test(lower);
+    const recipients = isMutual
+      ? [owner, target].filter(Boolean)
+      : [target || owner].filter(Boolean);
+
+    recipients.forEach(person => {
+      if (person && person.stats && person.stats[statKey]) {
+        person.stats[statKey].value = statKey === 'phobia'
+          ? '✨ Отсутствует (страх снят картой действия)'
+          : '✨ Полностью здоров (исцелено картой действия)';
+        person.stats[statKey].revealed = true;
+      }
+    });
+    return;
+  }
 
   // 1. Иммунитет на голосование
   if (lower.includes('иммунитет') && owner && !owner.exiled) {
@@ -1166,7 +1212,8 @@ function toggleActionUsed(event, uid) {
     pl.action.revealed = true;
     const isRadicalAction = /забери|конфискац|уничтож|поменяйся|обменяйся|молчать|тихий час|карантин|украд|краж/.test(text.toLowerCase());
 if (isRadicalAction) {
-  addStressToPlayers(state, { childAmount: 1.5, paranoidAmount: 1.0 });
+  addStressToPlayers(state, { childAmount: 1.5, paranoidAmount: 1.0,
+  reason: 'Жестокая/радикальная карта действия' });
 }
     executeActionEffect(state, uid, text, null);
   });
@@ -1184,7 +1231,8 @@ function confirmActionTarget(targetUid) {
     pl.action.revealed = true;
     const isRadicalAction = /забери|конфискац|уничтож|поменяйся|обменяйся|молчать|тихий час|карантин|украд|краж/.test(actionText.toLowerCase());
 if (isRadicalAction) {
-  addStressToPlayers(state, { childAmount: 1.5, paranoidAmount: 1.0 });
+  addStressToPlayers(state, { childAmount: 1.5, paranoidAmount: 1.0,
+  reason: 'Жестокая/радикальная карта действия' });
 }
     executeActionEffect(state, ownerUid, actionText, targetUid);
   });
@@ -1201,8 +1249,7 @@ function toggleExile(uid) {
   mutateState(state => {
     const p = state.players[uid];
     p.exiled = !p.exiled;
-    if (p.exiled) addStressToPlayers(state, { childAmount: 1.0, paranoidAmount: 0.5 });
-
+    if (p.exiled) addStressToPlayers(state, { childAmount: 1.0, paranoidAmount: 0.5, reason: 'Изгнание выжившего на голосовании' });
     const list = getSortedPlayers(state);
     const alive = list.filter(pl => !pl.exiled).length;
     const seats = Math.floor(list.length / 2);
@@ -1265,7 +1312,7 @@ function applyVoteOutcome(state) {
     // Явный лидер один — изгоняем
     state.players[leaders[0]].exiled = true;
     state.tieCandidates = null;
-    addStressToPlayers(state, { childAmount: 1.0, paranoidAmount: 0.5 });
+    addStressToPlayers(state, { childAmount: 1.0, paranoidAmount: 0.5, reason: 'Изгнание выжившего на голосовании' });
     checkAndTriggerFinal(state);
   } else if (leaders.length > 1) {
     // Спорный момент (ничья между лидерами) — запускаем переголосование с речью 60с!
@@ -1349,7 +1396,7 @@ function isBeastkin(player) {
   return /фурри|зверолюд|кото-|кошко-|лис|волк|волчиц|медвед|антропоморф/.test(bio);
 }
 
-function addStressToPlayers(state, { childAmount = 0, paranoidAmount = 0, filterFn = null } = {}) {
+function addStressToPlayers(state, { childAmount = 0, paranoidAmount = 0, filterFn = null, reason = '' } = {}) {
   getSortedPlayers(state).forEach(pl => {
     if (pl.exiled) return;
     if (filterFn && !filterFn(pl)) return;
@@ -1360,6 +1407,10 @@ function addStressToPlayers(state, { childAmount = 0, paranoidAmount = 0, filter
 
     if (delta !== 0) {
       pl.trauma = Math.max(0, Math.round(((pl.trauma || 0) + delta) * 10) / 10);
+      if (reason) {
+        pl.stressLog = pl.stressLog || [];
+        pl.stressLog.push(`${reason} (+${delta})`);
+      }
     }
   });
 }
@@ -1374,17 +1425,19 @@ function evaluateCardStress(state, ownerUid, statKey, cardText) {
     addStressToPlayers(state, {
       childAmount: 1.5,
       paranoidAmount: 1.0,
-      filterFn: pl => pl.uid !== ownerUid
+      filterFn: pl => pl.uid !== ownerUid,
+      reason: 'Жуткая карта: ' + cardText.slice(0, 28)
     });
   }
 
-  // 2. Криминальные / сомнительные факты -> триггерят ТОЛЬКО Параноиков (+1.0) и немного Детей (+0.5)
+  // 2. Криминальные / сомнительные факты -> триггерят Параноиков (+1.0) и немного Детей (+0.5)
   const isSuspicious = /сидел|судим|хулиганств|тюрьм|вор|бандит|мошенник|нарко|алкогол|оружи|сект|преступ/.test(lower);
   if (isSuspicious) {
     addStressToPlayers(state, {
       childAmount: 0.5,
       paranoidAmount: 1.0,
-      filterFn: pl => pl.uid !== ownerUid
+      filterFn: pl => pl.uid !== ownerUid,
+      reason: 'Подозрительный факт: ' + cardText.slice(0, 28)
     });
   }
 
@@ -1395,6 +1448,8 @@ function evaluateCardStress(state, ownerUid, statKey, cardText) {
     list.forEach(pl => {
       if (hasFurAllergy(pl)) {
         pl.trauma = Math.round(((pl.trauma || 0) + 1.0) * 10) / 10;
+        pl.stressLog = pl.stressLog || [];
+        pl.stressLog.push('Обострение аллергии: в бункере замечен зверолюд (+1)');
       }
     });
   }
@@ -1406,6 +1461,8 @@ function adjustChildTrauma(uid, delta) {
     const p = state.players[uid];
     if (!p) return;
     p.trauma = Math.max(0, (p.trauma || 0) + delta);
+    p.stressLog = p.stressLog || [];
+    p.stressLog.push(`Корректировка хоста (${delta > 0 ? '+' + delta : delta})`);
   });
 }
 
@@ -1645,6 +1702,24 @@ setInterval(() => {
     }, 1200);
   }
 }, 1500);
+  
+function getCardTooltip(key, text) {
+  if (!text) return '';
+  const lower = text.toLowerCase();
+  if (lower.includes('сервитор')) return 'Лор: киборг с отключённой волей. Вынослив, но не способен к творчеству и продолжению рода.';
+  if (lower.includes('варп')) return 'Лор: измерение чистого хаоса. Переживший его пугает детей и параноиков (+стресс).';
+  if (lower.includes('нургл')) return 'Лор: сущность чумы и разложения. Крайне живуч, но вызывает ужас у соседей.';
+  if (lower.includes('параной')) return 'Механика: получает стресс при вскрытии криминальных фактов и жутких существ у соседей.';
+  if (/аллерги.*шерст/.test(lower)) return 'Механика: теряет +0.75 здоровья каждый раунд, если в бункере живёт зверолюд/фурри (-15% в финале).';
+  if (key === 'action') {
+    if (/все игроки|у всех/.test(lower)) return 'Авто-эффект: сама откроет указанную карту у всех живых игроков.';
+    if (/переброс/.test(lower)) return 'Авто-эффект: предложит выбрать цель и заменит её карту на случайную новую.';
+    if (/обнимашк/.test(lower)) return 'Авто-эффект: выбери напарника — фобия исчезнет сразу у вас обоих!';
+    if (/убери|вылеч/.test(lower)) return 'Авто-эффект: предложит выбрать цель и полностью снимет эффект.';
+    if (/иммунитет|отмени все голоса/.test(lower)) return 'Авто-эффект: защитит от изгнания на текущем голосовании.';
+  }
+  return '';
+}
 
 function renderAll() {
   if (!roomData) return;
@@ -1830,8 +1905,11 @@ function renderAll() {
         ? ` <button class="exile-btn" style="padding:2px 6px;" onclick="adjustChildTrauma('${p.uid}', -0.5)">-0.5</button>
             <button class="exile-btn" style="padding:2px 6px;" onclick="adjustChildTrauma('${p.uid}', 0.5)">+0.5</button>`
         : '';
-      childTraumaHtml = `<div style="margin-top:6px; padding:6px 10px; border-radius:6px; background:rgba(26,32,44,0.85); border:1px solid #4a5568; font-size:0.84rem; display:flex; justify-content:space-between; align-items:center;">
-        <span>${trLabel}</span><div>${hostBtns}</div>
+      const tipHistory = (p.stressLog && p.stressLog.length > 0)
+        ? 'Причины изменений:\n• ' + p.stressLog.join('\n• ')
+        : 'Пока нет факторов стресса или обострений.';
+      childTraumaHtml = `<div class="has-tip" data-tip="${tipHistory.replace(/"/g, '&quot;')}" style="margin-top:6px; padding:6px 10px; border-radius:6px; background:rgba(26,32,44,0.85); border:1px solid #4a5568; font-size:0.84rem; display:flex; justify-content:space-between; align-items:center;">
+        <span>${trLabel} ℹ️</span><div>${hostBtns}</div>
       </div>`;
     }
      let targetActionHtml = '';
