@@ -1594,7 +1594,21 @@ function renderAll() {
         </div>
       `;
     }
-
+    
+    let childTraumaHtml = '';
+    const bioRevealed = isMe || (p.stats && p.stats.biology && p.stats.biology.revealed) || phase.id === 'final';
+    if (p.isChild && !p.exiled && bioRevealed) {
+      const tr = p.trauma || 0;
+      const trLabel = tr === 0 ? '💚 Психика: Стабильна (0)' : tr === 1 ? '💛 Лёгкий стресс (1/2)' : `🧠 Психотравма (${tr})`;
+      const hostBtns = host
+        ? ` <button class="exile-btn" style="padding:2px 6px;" onclick="adjustChildTrauma('${p.uid}', -1)">-1</button>
+            <button class="exile-btn" style="padding:2px 6px;" onclick="adjustChildTrauma('${p.uid}', 1)">+1</button>`
+        : '';
+      childTraumaHtml = `<div style="margin-top:6px; padding:6px 10px; border-radius:6px; background:rgba(26,32,44,0.85); border:1px solid #4a5568; font-size:0.84rem; display:flex; justify-content:space-between; align-items:center;">
+        <span>${trLabel}</span><div>${hostBtns}</div>
+      </div>`;
+    }
+    
     let voteHtml = '';
     if (isVotePhase && !p.exiled) {
       const isInTie = !roomData.tieCandidates || roomData.tieCandidates.includes(p.uid);
