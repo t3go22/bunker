@@ -974,7 +974,7 @@ function advanceToNextPhase(state) {
   const phase = PHASES[nextIdx];
   const hasMentor = list.some(pl => !pl.exiled && pl.stats && pl.stats.profession && pl.stats.profession.revealed && /капеллан|психолог|священник|пастор|воспитател|художник|комикс/.test((pl.stats.profession.value || '').toLowerCase()));
   const hasBoardGameOrLeisure = list.some(pl => !pl.exiled && pl.stats && ['backpack', 'heavyBaggage', 'hobby'].some(k =>
-  pl.stats[k] && pl.stats[k].revealed && /монопол|настольн|гитар|плюшев|акул|музык|плеер|книг|манг/.test((pl.stats[k].value || '').toLowerCase())
+  pl.stats[k] && pl.stats[k].revealed && /монопол|настольн|гитар|игральн|колода карт|кубик|d20|дайс|плюшев|акул|музык|плеер|книг|манг/.test((pl.stats[k].value || '').toLowerCase())
 ));
 
   state.phaseIdx = nextIdx;
@@ -1642,7 +1642,7 @@ function evaluateCardStress(state, ownerUid, statKey, cardText) {
   }
 
   // 4. Антистресс и лекарства (вскрытие полезных карт снижает напряжение у уязвимых игроков)
-  const isCalming = /психолог|педагог|воспитател|аниматор|капеллан|художник|комикс|плюшев|акул|игрушк|гитар|музык|плеер|шоколад|сладост|настольн|книг|манг|питомец|собак|попуга/.test(lower);
+  const isCalming = /психолог|педагог|воспитател|аниматор|капеллан|художник|комикс|плюшев|акул|игрушк|гитар|музык|игральн|колода карт|кубик|d20|дайс|плеер|шоколад|сладост|настольн|книг|манг|питомец|собак|попуга/.test(lower);
   if (isCalming) {
     getSortedPlayers(state).forEach(pl => {
       if (!pl.exiled && (pl.isChild || isParanoid(pl)) && (pl.trauma || 0) > 0) {
