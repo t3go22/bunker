@@ -1887,13 +1887,15 @@ function renderAll() {
     
     let childTraumaHtml = '';
     const bioRevealed = isMe || (p.stats && p.stats.biology && p.stats.biology.revealed) || phase.id === 'final';
+    const phobiaText = (p.stats && p.stats.phobia && p.stats.phobia.value || '').toLowerCase();
+    const healthText = (p.stats && p.stats.health && p.stats.health.value || '').toLowerCase();
     const phobiaRevealed = isMe || (p.stats && p.stats.phobia && p.stats.phobia.revealed) || phase.id === 'final';
     const healthRevealed = isMe || (p.stats && p.stats.health && p.stats.health.revealed) || phase.id === 'final';
 
-    const isVulnerableVisible =
-      (p.isChild && bioRevealed) ||
-      (isParanoid(p) && (phobiaRevealed || healthRevealed)) ||
-      (hasFurAllergy(p) && (phobiaRevealed || healthRevealed));
+    const paranoidVisible = (/параной/.test(phobiaText) && phobiaRevealed) || (/параной/.test(healthText) && healthRevealed);
+    const allergyVisible = (/аллерги.*шерст|шерст.*аллерги/.test(phobiaText) && phobiaRevealed) || (/аллерги.*шерст|шерст.*аллерги/.test(healthText) && healthRevealed);
+
+    const isVulnerableVisible = (p.isChild && bioRevealed) || paranoidVisible || allergyVisible;
 
     const tr = p.trauma || 0;
     if (!p.exiled && isVulnerableVisible) {
