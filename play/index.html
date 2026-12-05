@@ -322,16 +322,6 @@
   </div>
 </div>
 
-    <div id="lobbyDbSection" style="display: none; flex-direction: column; gap: 10px;">
-      <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-        <select id="dbCategorySelect" onchange="renderCardsDatabase()" style="flex: 1; min-width: 200px;"></select>
-        <span id="dbTotalBadge" class="seats-badge">Всего: 0</span>
-      </div>
-      <div class="cards-db-grid" id="cardsDbGrid"></div>
-    </div>
-  </div>
-</div>
-
 <header>
   <h1 onclick="leaveRoomToHome()" title="Выйти из комнаты на главную страницу" style="cursor: pointer; transition: opacity 0.15s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">☢️ БУНКЕР: МУЛЬТИВСЕЛЕННАЯ</h1>
   <div class="controls">
@@ -979,44 +969,6 @@ function nextPhase() {
   });
 }
 
-    // Не пускаем в Финал раньше времени, если выживших больше 50%
-    if (PHASES[nextIdx] && PHASES[nextIdx].id === 'final' && alive > seats && list.length >= 2) {
-      nextIdx = PHASES.findIndex(ph => ph.id === 'overtime');
-    }
-
-    nextIdx = Math.max(0, Math.min(PHASES.length - 1, nextIdx));
-    const phase = PHASES[nextIdx];
-
-    state.phaseIdx = nextIdx;
-    state.turnsDoneInRound = 0;
-    state.turnStep = 'pick';
-    state.isPaused = false;
-    state.pausedRemaining = 60;
-    state.pauseVotes = {};
-    state.votes = {};
-    state.votesRevealed = false;
-    state.tieCandidates = null;
-
-    list.forEach(p => {
-      p.openedThisRound = 0;
-      p.immuneThisVote = false;
-      if (phase.id === 'final' && !p.exiled && p.stats) {
-        CATEGORIES.forEach(c => { if (p.stats[c.key]) p.stats[c.key].revealed = true; });
-        if (p.action) p.action.revealed = true;
-      }
-    });
-
-    if (phase.limit > 0 && list.length > 0) {
-      const nextStart = getNextAliveIdx(list, state.roundStartIdx || 0);
-      state.roundStartIdx = nextStart;
-      state.activeTurnIdx = nextStart;
-      state.timerEnd = Date.now() + 60000;
-    } else {
-      state.timerEnd = 0;
-    }
-  });
-}
-
 function prevPhase() {
   if (!isHost()) return;
   pendingPicks = [];
@@ -1565,6 +1517,7 @@ setInterval(() => {
 }, 1500);
 
 function renderAll() {
+  if (!roomData) return;
   const host = isHost();
   document.querySelectorAll('.host-only').forEach(el => el.style.display = host ? '' : 'none');
 
@@ -1596,19 +1549,20 @@ function renderAll() {
   const step = roomData.turnStep || 'pick';
   let stepHint = '';
   if (phase.limit > 0) {
-    stepHint = step === 'pick' ? ' [Этап 1/2: Выбор карт — 60с]' : ' [Этап 2/2: Речь и обоснование — 30с]';
-    } else if (isVotePhase) {
+    stepHint = step === 'pick'
+      ? ` [Шаг 1/2: Выбор карт (${activePlayer ? activePlayer.name : ''})]`
+      : ` [Шаг 2/2: Речь 30с (${activePlayer ? activePlayer.name : ''})]`;
+  } else if (isVotePhase) {
     const tieText = roomData.tieCandidates ? ' ⚠️ ПЕРЕГОЛОСОВАНИЕ МЕЖДУ ЛИДЕРАМИ (60с на защиту!)' : '';
     stepHint = roomData.votesRevealed ? ' [Итоги вскрыты!]' : ` [Проголосовало: ${votedCount}/${aliveList.length}]${tieText}`;
   }
-
 
   document.getElementById('phaseTitle').textContent = phase.title + stepHint;
   document.getElementById('phaseDesc').innerHTML = phase.id === 'final'   ? phase.desc + calculateFinalOutcome()   : phase.desc;
   if (pendingActionTarget) {
   document.getElementById('phaseDesc').innerHTML = `
     <div style="padding:10px; background:rgba(116,42,42,0.85); border:1px solid #f56565; border-radius:8px; color:#fff; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-      <span>🎯 <b>Выберите цель для карты:</b> \${pendingActionTarget.actionText}</span>
+      <span>🎯 <b>Выберите цель для карты:</b> ${pendingActionTarget.actionText}</span>
       <button class="exile-btn" onclick="cancelActionTarget()">✕ Отменить выбор</button>
     </div>
   `;
@@ -1744,7 +1698,7 @@ function renderAll() {
      const canTargetThis = isVeto ? p.exiled : (!p.exiled && p.uid !== pendingActionTarget.ownerUid);
      if (canTargetThis) {
        targetActionHtml = `
-         <button class="vote-btn" style="background:#553c9a; border-color:#9f7aea; color:#fff; margin-top:6px;" onclick="confirmActionTarget('\${p.uid}')">
+         <button class="vote-btn" style="background:#553c9a; border-color:#9f7aea; color:#fff; margin-top:6px;" onclick="confirmActionTarget('${p.uid}')">
            🎯 Выбрать целью для карты действия
        </button>
      `;
