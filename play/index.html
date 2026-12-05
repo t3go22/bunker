@@ -1254,11 +1254,27 @@ function confirmActionTarget(targetUid) {
   if (targets.includes(targetUid)) return;
   const nextTargets = [...targets, targetUid];
 
-  // Если нужно 2 цели и выбран только первый игрок — ждём клика по второму
+  // Если нужно 2 цели («Бунт на корабле») — ждём второго игрока
   if (nextTargets.length < maxTargets) {
     pendingActionTarget.targets = nextTargets;
     renderAll();
     return;
+  }
+
+  // Проверяем, нужно ли выбрать конкретную закрытую карту у цели («Тимбилдинг» и аналоги)
+  const lower = actionText.toLowerCase();
+  const statKey = detectStatKey(lower);
+  const needsStatPick = !statKey && /на мой выбор|на твой выбор|на ваш выбор|любую.*карт|закрытую карт|зарытую карт/.test(lower);
+
+  if (needsStatPick) {
+    const targetPlayer = roomData && roomData.players[targetUid];
+    const hasClosedStats = targetPlayer && targetPlayer.stats && CATEGORIES.some(c => targetPlayer.stats[c.key] && !targetPlayer.stats[c.key].revealed);
+    if (hasClosedStats) {
+      pendingActionTarget.targets = nextTargets;
+      pendingActionTarget.pickingStatFor = targetUid;
+      renderAll();
+      return;
+    }
   }
 
   pendingActionTarget = null;
@@ -1267,11 +1283,30 @@ function confirmActionTarget(targetUid) {
     if (!pl || !pl.action || pl.action.used) return;
     pl.action.used = true;
     pl.action.revealed = true;
-    const isRadicalAction = /забери|конфискац|уничтож|поменя|обменя|молчать|тихий час|карантин|украд|краж|бунт на корабле/.test(actionText.toLowerCase());
+    const isRadicalAction = /забери|конфискац|уничтож|поменя|обменя|молчать|тихий час|карантин|украд|краж|бунт на корабле/.test(lower);
     if (isRadicalAction) {
       addStressToPlayers(state, { childAmount: 1.5, paranoidAmount: 1.0, reason: 'Жестокая/радикальная карта действия' });
     }
     executeActionEffect(state, ownerUid, actionText, nextTargets);
+  });
+}
+
+function confirmTargetStat(targetUid, statKey) {
+  if (!pendingActionTarget || pendingActionTarget.pickingStatFor !== targetUid) return;
+  const { ownerUid } = pendingActionTarget;
+  pendingActionTarget = null;
+
+  mutateState(state => {
+    const pl = state.players[ownerUid];
+    const target = state.players[targetUid];
+    if (!pl || !pl.action || pl.action.used || !target || !target.stats || !target.stats[statKey]) return;
+
+    pl.action.used = true;
+    pl.action.revealed = true;
+    target.stats[statKey].revealed = true;
+
+    // Проверяем, не вызвала ли принудительно вскрытая карта стресс или аллергию
+    evaluateCardStress(state, targetUid, statKey, target.stats[statKey].value);
   });
 }
 
@@ -1868,16 +1903,24 @@ function renderAll() {
   document.getElementById('phaseTitle').textContent = phase.title + stepHint;
   document.getElementById('phaseDesc').innerHTML = phase.id === 'final'   ? phase.desc + calculateFinalOutcome()   : phase.desc;
   if (pendingActionTarget) {
-    const pickedCount = (pendingActionTarget.targets || []).length;
-    const totalNeed = pendingActionTarget.maxTargets || 1;
-    const progressHint = totalNeed > 1 ? ` (Выбрано: ${pickedCount} из ${totalNeed})` : '';
+    let promptHtml = '';
+    if (pendingActionTarget.pickingStatFor) {
+      const tName = (roomData.players[pendingActionTarget.pickingStatFor] || {}).name || 'игрока';
+      promptHtml = `<span>👁️ <b>Нажмите на любую закрытую характеристику у игрока ${tName}</b>, чтобы принудительно вскрыть её!</span>`;
+    } else {
+      const pickedCount = (pendingActionTarget.targets || []).length;
+      const totalNeed = pendingActionTarget.maxTargets || 1;
+      const progressHint = totalNeed > 1 ? ` (Выбрано: ${pickedCount} из ${totalNeed})` : '';
+      promptHtml = `<span>🎯 <b>Выберите цель${progressHint}:</b> ${pendingActionTarget.actionText}</span>`;
+    }
     document.getElementById('phaseDesc').innerHTML = `
       <div style="padding:10px; background:rgba(116,42,42,0.85); border:1px solid #f56565; border-radius:8px; color:#fff; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-        <span>🎯 <b>Выберите цель${progressHint}:</b> ${pendingActionTarget.actionText}</span>
+        ${promptHtml}
         <button class="exile-btn" onclick="cancelActionTarget()">✕ Отменить выбор</button>
       </div>
     `;
-}
+  }
+
 
   document.getElementById('nextPhaseBtn').style.display = host ? '' : 'none';
   document.querySelector('button[onclick="prevPhase()"]').style.display = host ? '' : 'none';
@@ -1953,12 +1996,19 @@ function renderAll() {
             classes.push('allowed-pick');
           }
         }
+        const canForceOpen = pendingActionTarget && pendingActionTarget.pickingStatFor === p.uid && !st.revealed;
+        const clickHandler = canForceOpen
+          ? `confirmTargetStat('${p.uid}', '${c.key}')`
+          : `toggleSelectCard('${p.uid}', '${c.key}')`;
+        const forceStyle = canForceOpen
+          ? 'cursor:pointer; border:1px solid #9f7aea; background:rgba(85,60,154,0.45);'
+          : '';
 
         const displayVal = canSee ? st.value : '🔒 Скрыто игроком';
-        const statusIcon = st.revealed ? '✅' : isSelected ? '✨ ВЫБРАНО' : '';
+        const statusIcon = st.revealed ? '✅' : isSelected ? '✨ ВЫБРАНО' : canForceOpen ? '👁️ ВСКРЫТЬ' : '';
 
         statsHtml += `
-          <div class="${classes.join(' ')}" onclick="toggleSelectCard('${p.uid}', '${c.key}')">
+          <div class="${classes.join(' ')}" style="${forceStyle}" onclick="${clickHandler}">
             <div class="stat-label"><span>${c.label} ${statusIcon}</span></div>
             <div class="stat-value">${displayVal}</div>
           </div>
