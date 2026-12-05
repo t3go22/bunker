@@ -1058,6 +1058,41 @@ function updateTimerDisplay() {
   pBtn.textContent = roomData.isPaused ? `▶ Снять паузу (${vCount}/2)` : `⏸ Пауза (${vCount}/2)`;
 }
 
+function applyActionCardEffect(state, ownerUid, actionText) {
+  if (!actionText) return;
+  const lower = actionText.toLowerCase();
+  const list = getSortedPlayers(state);
+
+  // 1. Авто-иммунитет на голосование
+  if (lower.includes('иммунитет')) {
+    const owner = state.players[ownerUid];
+    if (owner && !owner.exiled) owner.immuneThisVote = true;
+  }
+
+  // 2. Массовое вскрытие характеристик у всех живых игроков
+  const isForAll = /все игроки|все за столом|у всех/.test(lower);
+  if (isForAll) {
+    let targetKey = null;
+    if (lower.includes('здоровь')) targetKey = 'health';
+    else if (lower.includes('факт')) targetKey = 'fact';
+    else if (lower.includes('професси')) targetKey = 'profession';
+    else if (lower.includes('биологи')) targetKey = 'biology';
+    else if (lower.includes('фоби')) targetKey = 'phobia';
+    else if (lower.includes('хобби')) targetKey = 'hobby';
+    else if (lower.includes('телосложен')) targetKey = 'bodyType';
+    else if (lower.includes('рюкзак')) targetKey = 'backpack';
+    else if (lower.includes('багаж')) targetKey = 'heavyBaggage';
+
+    if (targetKey) {
+      list.forEach(pl => {
+        if (!pl.exiled && pl.stats && pl.stats[targetKey]) {
+          pl.stats[targetKey].revealed = true;
+        }
+      });
+    }
+  }
+}
+
 function toggleActionUsed(event, uid) {
   event.stopPropagation();
   if (uid !== myId && !isHost()) return;
@@ -1066,12 +1101,14 @@ function toggleActionUsed(event, uid) {
     if (!p || !p.action) return;
     p.action.used = !p.action.used;
     p.action.revealed = true;
-    p.action.used = !p.action.used;
-    p.action.revealed = true;
-    if (p.action.used) addTraumaToAliveChildren(state, 1);
 
+    if (p.action.used) {
+      addTraumaToAliveChildren(state, 1);
+      applyActionCardEffect(state, uid, p.action.value);
+    }
   });
 }
+
 
 function toggleExile(uid) {
   if (!isHost()) return;
