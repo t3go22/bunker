@@ -753,12 +753,14 @@ function resolveBiologyCard(rawText) {
     gender = 'M';
   }
 
-  return {
-    text: resolvedText,
-    age: extractedAge,
-    gender,
-    isChild: extractedAge <= 14
+   const isRobotOrInorganic = /киборг|андроид|сервитор|робот/.test(lower);
+   return {
+     text: resolvedText,
+     age: extractedAge,
+     gender,
+     isChild: extractedAge <= 14 && !isRobotOrInorganic
   };
+
 }
   
 function hostStartNewGame() {
@@ -803,6 +805,10 @@ function hostStartNewGame() {
         gender: bioInfo.gender,
         isChild: bioInfo.isChild,
         trauma: 0,
+        stressSources,
+        immuneThisVote: false,
+        silencedThisRound: false,
+        stressLog,
         stats,
         action: { value: actionDeck[idx % actionDeck.length], revealed: false, used: false }
       };
@@ -1172,6 +1178,12 @@ function executeActionEffect(state, ownerUid, actionText, targetUids = []) {
         recipient.age = bioInfo.age;
         recipient.gender = bioInfo.gender;
         recipient.isChild = bioInfo.isChild;
+
+        if (!bioInfo.isChild && !isParanoid(recipient) && !hasFurAllergy(recipient)) {
+          recipient.trauma = 0;
+          recipient.stressLog = [];
+          recipient.stressSources = {};
+        }
       } else {
         recipient.stats[statKey].value = pickedRaw;
       }
