@@ -1633,7 +1633,8 @@ function calculateFinalOutcome() {
     notes.push('✅ Психолог в бункере стабилизирует коллектив и помогает детям (+20%)');
   }
 
-  if (cat && cat.needReproduction) {
+   const needsRepro = cat && (cat.needReproduction === true || /требуется продолжение рода|продолжение рода/i.test(cat.text || ''));
+  if (needsRepro) {
     const speciesPairs = {}; // { human: { M: 0, F: 0 }, beastkin: { M: 0, F: 0 } }
     let hasPotentialChildPair = false;
 
