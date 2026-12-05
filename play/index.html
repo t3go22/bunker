@@ -1463,20 +1463,27 @@ function isParanoid(player) {
   return /параной/.test(phobia + ' ' + health);
 }
 
-function hasFurAllergy(player) {
-  if (!player || !player.stats) return false;
-  const phobia = (player.stats.phobia && player.stats.phobia.value || '').toLowerCase();
-  const health = (player.stats.health && player.stats.health.value || '').toLowerCase();
-  return /аллерги.*шерст|шерст.*аллерги/.test(phobia + ' ' + health);
-}
-
 function isBeastkin(player) {
   if (!player || !player.stats || !player.stats.biology) return false;
   const bio = (player.stats.biology.value || '').toLowerCase();
   return /фурри|зверолюд|кото-|кошко-|лис|волк|волчиц|медвед|антропоморф/.test(bio);
 }
 
+function getSpecies(player) {
+  if (!player || !player.stats || !player.stats.biology) return 'unknown';
+  const bio = (player.stats.biology.value || '').toLowerCase();
+  if (/сервитор|киборг|андроид|нургл|космодесант|астартес/.test(bio)) return 'sterile';
+  if (isBeastkin(player)) return 'beastkin';
+  if (/человек|мужчина|женщина|парень|девушка|мальчик|девочка|дедушка|бабушка|скуф|гигачад|хикки|отрыжка/.test(bio)) return 'human';
+  return 'other';
+}
 
+function hasFurAllergy(player) {
+  if (!player || !player.stats || isBeastkin(player)) return false;
+  const phobia = (player.stats.phobia && player.stats.phobia.value || '').toLowerCase();
+  const health = (player.stats.health && player.stats.health.value || '').toLowerCase();
+  return /аллерги.*шерст|шерст.*аллерги/.test(phobia + ' ' + health);
+}
 
 function addStressToPlayers(state, { childAmount = 0, paranoidAmount = 0, filterFn = null, reason = 'Событие за столом', sourceUid = null } = {}) {
   getSortedPlayers(state).forEach(pl => {
@@ -1621,21 +1628,42 @@ function calculateFinalOutcome() {
   }
 
   if (cat && cat.needReproduction) {
-    const fertileMen = survivors.filter(p => p.gender === 'M' && p.age >= 16 && p.age <= 55).length;
-    const fertileWomen = survivors.filter(p => p.gender === 'F' && p.age >= 16 && p.age <= 48).length;
-    const childrenCount = survivors.filter(p => p.isChild).length;
+    const speciesPairs = {}; // { human: { M: 0, F: 0 }, beastkin: { M: 0, F: 0 } }
+    let hasPotentialChildPair = false;
 
-    if (fertileMen >= 1 && fertileWomen >= 1) {
+    survivors.forEach(p => {
+      const sp = getSpecies(p);
+      if (sp === 'sterile' || sp === 'unknown') return;
+      speciesPairs[sp] = speciesPairs[sp] || { M: 0, F: 0, kidsM: 0, kidsF: 0 };
+
+      if (p.age >= 16 && p.age <= 55) {
+        if (p.gender === 'M') speciesPairs[sp].M++;
+        if (p.gender === 'F') speciesPairs[sp].F++;
+      } else if (p.age < 16) {
+        if (p.gender === 'M') speciesPairs[sp].kidsM++;
+        if (p.gender === 'F') speciesPairs[sp].kidsF++;
+      }
+    });
+
+    const compatibleSpecies = Object.entries(speciesPairs)
+      .filter(([_, counts]) => counts.M >= 1 && counts.F >= 1)
+      .map(([sp]) => sp === 'human' ? 'Люди' : sp === 'beastkin' ? 'Зверолюды' : sp);
+
+    const futureSpecies = Object.entries(speciesPairs)
+      .filter(([_, counts]) => (counts.M + counts.kidsM) >= 1 && (counts.F + counts.kidsF) >= 1);
+
+    if (compatibleSpecies.length > 0) {
       chance += 15;
-      notes.push('👶 Продолжение рода возможно: в бункере есть подходящая пара (+15%)');
-    } else if (childrenCount >= 2) {
+      notes.push(`👶 Продолжение рода возможно (${compatibleSpecies.join(', ')}): есть совместимая пара одного вида (+15%)`);
+    } else if (futureSpecies.length > 0) {
       chance -= 10;
-      notes.push('⏳ Продолжение рода отложено: надежда только на подрастающих детей (-10%)');
+      notes.push('⏳ Продолжение рода отложено: есть разнополые представители одного вида, но нужно ждать взросления (-10%)');
     } else {
       chance -= 45;
-      notes.push('💀 Провал демографии: некому продолжить род в долговременной изоляции (-45%)');
+      notes.push('💀 Провал демографии: нет совместимой разнополой пары одного биологического вида (-45%)');
     }
   }
+
 
     // 1. Проверка психотравм у детей (порог >= 2.5)
   const traumatizedKids = survivors.filter(p => p.isChild && (p.trauma || 0) >= 2.5);
