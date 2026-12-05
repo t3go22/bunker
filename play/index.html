@@ -1218,6 +1218,21 @@ function executeActionEffect(state, ownerUid, actionText, targetUids = []) {
       return;
     }
   }
+    // 4.8 Кража багажа у живого соседа сверху/слева («Крыса в бункере»)
+  if (/крыса в бункере|соседа сверху|игрока сверху|соседа выше|игрока выше|соседа слева|игрока слева/.test(lower) && owner && statKey) {
+    const aliveList = list.filter(pl => !pl.exiled);
+    const myPos = aliveList.findIndex(pl => pl.uid === ownerUid);
+    if (aliveList.length > 1 && myPos !== -1) {
+      const topNeighbor = aliveList[(myPos - 1 + aliveList.length) % aliveList.length];
+      if (topNeighbor && topNeighbor.stats && topNeighbor.stats[statKey]) {
+        owner.stats[statKey].value = topNeighbor.stats[statKey].value;
+        owner.stats[statKey].revealed = true;
+        topNeighbor.stats[statKey].value = '❌ Украдено «Крысой в бункере»';
+        topNeighbor.stats[statKey].revealed = true;
+      }
+    }
+    return;
+  }
 
   // 5. Конфискация / уничтожение карты у цели
   if (/забери|конфискац|уничтож/.test(lower) && target && statKey) {
@@ -1263,7 +1278,7 @@ function toggleActionUsed(event, uid) {
   const isTwoTargets = /двух|двоих|между двумя|бунт на корабле/.test(lower);
   const needsTarget = isTwoTargets || isLastStand || (
     /выбери|выбранн|любого игрока|любого участника|у одного|поменя|обменя|забери|конфискац|вето|отмени.*изгнани|обнимашк/.test(lower)
-    && !/все игроки|все за столом|у всех/.test(lower)
+        && !/все игроки|все за столом|у всех|соседа сверху|игрока сверху|соседа выше|игрока выше|соседа слева|игрока слева|крыса в бункере/.test(lower)
   );
 
   if (needsTarget) {
@@ -1571,7 +1586,7 @@ function evaluateCardStress(state, ownerUid, statKey, cardText) {
 
   //1 Жуткие карты пугают детей и параноиков, кроме случаев вскрытия чужой Фобии.
   if (statKey !== 'phobia') {
-    const isShocking = /варп|киборг|андроид|нургл|мутант|маньяк|убийц|художник|комикс|каннибал|шизофрен|психоз|труп|зараж|чум|радиац|проклят|демон|некро|безум|кровь|пыток/.test(lower);
+    const isShocking = /варп|киборг|андроид|нургл|мутант|маньяк|убийц|каннибал|шизофрен|психоз|труп|зараж|чум|радиац|проклят|демон|некро|безум|кровь|пыток/.test(lower);
 
     if (isShocking) {
       addStressToPlayers(state, {
@@ -1619,7 +1634,7 @@ function evaluateCardStress(state, ownerUid, statKey, cardText) {
   }
 
   // 4. Антистресс и лекарства (вскрытие полезных карт снижает напряжение у уязвимых игроков)
-  const isCalming = /психолог|педагог|воспитател|аниматор|капеллан|плюшев|акул|игрушк|гитар|музык|плеер|шоколад|сладост|настольн|книг|манг|питомец|собак|попуга/.test(lower);
+  const isCalming = /психолог|педагог|воспитател|аниматор|капеллан|художник|комикс|плюшев|акул|игрушк|гитар|музык|плеер|шоколад|сладост|настольн|книг|манг|питомец|собак|попуга/.test(lower);
   if (isCalming) {
     getSortedPlayers(state).forEach(pl => {
       if (!pl.exiled && (pl.isChild || isParanoid(pl)) && (pl.trauma || 0) > 0) {
@@ -2219,17 +2234,21 @@ function renderAll() {
     const exileBtn = host ? `<button class="exile-btn" onclick="toggleExile('${p.uid}')">${p.exiled ? 'Вернуть' : 'Изгнать'}</button>` : '';
 
     card.innerHTML = `
-      <div class="player-header">
-        <span style="font-weight: bold; font-size: 1.05rem;">${p.name}</span>
-        <div style="display:flex; gap:5px; align-items:center;">
-          ${meBadge}${turnBadge}${silenceBadge}${votedDot}${immuneBtn}${exileBtn}
+      <div class="player-left-col" style="display:flex; flex-direction:column; gap:6px;">
+        <div class="player-header" style="margin-bottom:0;">
+          <span style="font-weight: bold; font-size: 1rem;">${p.name}</span>
+          <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap;">
+            ${meBadge}${turnBadge}${silenceBadge}${votedDot}${immuneBtn}${exileBtn}
+          </div>
         </div>
+        ${childTraumaHtml}
+        ${targetActionHtml}
+        ${voteHtml}
       </div>
-      ${statsHtml}
-      ${actionHtml}
-      ${childTraumaHtml}
-      ${targetActionHtml}
-      ${voteHtml}
+      <div class="player-stats-wrap">
+        ${statsHtml}
+        ${actionHtml}
+      </div>
     `;
     grid.appendChild(card);
   });
