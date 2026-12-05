@@ -1083,15 +1083,17 @@ function detectStatKey(lower) {
   return null;
 }
 
-function executeActionEffect(state, ownerUid, actionText, targetUid = null) {
+function executeActionEffect(state, ownerUid, actionText, targetUids = []) {
   if (!actionText) return;
+  const targets = Array.isArray(targetUids) ? targetUids : (targetUids ? [targetUids] : []);
   const lower = actionText.toLowerCase();
   const list = getSortedPlayers(state);
   const owner = state.players[ownerUid];
-  const target = targetUid ? state.players[targetUid] : null;
+  const target = targets[0] ? state.players[targets[0]] : null;
+  const target2 = targets[1] ? state.players[targets[1]] : null;
   const statKey = detectStatKey(lower);
-   
-  // 0. Приоритетное лечение / удаление Фобии или Болезни («Обнимашки» лечат обоих, одиночные — выбранную цель)
+
+  // 0. Приоритетное лечение / удаление Фобии или Болезни («Обнимашки» и аналоги)
   if (/обнимашк|убери|избав|вылеч|исцел|сними/.test(lower) && statKey) {
     const isMutual = /обнимашк|обоих|и у себя|взаимн/.test(lower);
     const recipients = isMutual
@@ -1114,19 +1116,19 @@ function executeActionEffect(state, ownerUid, actionText, targetUid = null) {
     owner.immuneThisVote = true;
   }
 
-  // 2. Тихий час / Карантин (запрет речи на раунд для выбранной цели)
+  // 2. Тихий час / Карантин
   if (/молчать|пропускает обсуждение|тихий час|карантин/.test(lower) && target && !target.exiled) {
     target.silencedThisRound = true;
     return;
   }
 
-  // 3. Вето / Отмена изгнания (в любом падеже: изгнание / изгнании)
+  // 3. Вето / Отмена изгнания
   if (/вето|отмени.*изгнани|спаси/.test(lower) && target && target.exiled) {
     target.exiled = false;
     return;
-}
-  
-  // 3.5 Переброс (реролл) характеристики у выбранной цели (или у себя)
+  }
+
+  // 3.5 Переброс (реролл) характеристики
   if (/переброс|передай новую|замени.*карт|смени.*карт/.test(lower) && statKey) {
     const recipient = target || owner;
     if (recipient && recipient.stats && recipient.stats[statKey]) {
@@ -1150,14 +1152,20 @@ function executeActionEffect(state, ownerUid, actionText, targetUid = null) {
     return;
   }
 
-  // 4. Обмен характеристикой с выбранным игроком
-  if (/поменяйся|обменяйся/.test(lower) && owner && target && statKey) {
-    if (owner.stats && target.stats && owner.stats[statKey] && target.stats[statKey]) {
+  // 4. Обмен характеристикой МЕЖДУ ДВУМЯ игроками («Бунт на корабле») ИЛИ с владельцем карты
+  if (/поменя|обменя|бунт на корабле/.test(lower) && statKey) {
+    if (target && target2 && target.stats && target2.stats && target.stats[statKey] && target2.stats[statKey]) {
+      const tempVal = target.stats[statKey].value;
+      target.stats[statKey].value = target2.stats[statKey].value;
+      target2.stats[statKey].value = tempVal;
+      return;
+    }
+    if (owner && target && owner.stats && target.stats && owner.stats[statKey] && target.stats[statKey]) {
       const tempVal = owner.stats[statKey].value;
       owner.stats[statKey].value = target.stats[statKey].value;
       target.stats[statKey].value = tempVal;
+      return;
     }
-    return;
   }
 
   // 5. Конфискация / уничтожение карты у цели
@@ -1189,18 +1197,23 @@ function toggleActionUsed(event, uid) {
   event.stopPropagation();
   if (uid !== myId && !isHost()) return;
   const p = roomData && roomData.players[uid];
-  if (!p || !p.action) return;
-
-  // Защита от абуза: использованную карту нельзя вернуть в исходное состояние
-  if (p.action.used) return;
+  if (!p || !p.action || p.action.used) return;
 
   const text = p.action.value || '';
   const lower = text.toLowerCase();
-  const needsTarget = /выбери|выбранн|любого игрока|любого участника|у одного|поменяйся|обменяйся|забери|конфискац|вето|отмени.*изгнани/.test(lower)
-  && !/все игроки|все за столом|у всех/.test(lower);
+  const isTwoTargets = /двух|двоих|между двумя|бунт на корабле/.test(lower);
+  const needsTarget = isTwoTargets || (
+    /выбери|выбранн|любого игрока|любого участника|у одного|поменя|обменя|забери|конфискац|вето|отмени.*изгнани|обнимашк/.test(lower)
+    && !/все игроки|все за столом|у всех/.test(lower)
+  );
 
   if (needsTarget) {
-    pendingActionTarget = { ownerUid: uid, actionText: text };
+    pendingActionTarget = {
+      ownerUid: uid,
+      actionText: text,
+      maxTargets: isTwoTargets ? 2 : 1,
+      targets: []
+    };
     renderAll();
     return;
   }
@@ -1210,31 +1223,39 @@ function toggleActionUsed(event, uid) {
     if (!pl || !pl.action || pl.action.used) return;
     pl.action.used = true;
     pl.action.revealed = true;
-    const isRadicalAction = /забери|конфискац|уничтож|поменяйся|обменяйся|молчать|тихий час|карантин|украд|краж/.test(text.toLowerCase());
-if (isRadicalAction) {
-  addStressToPlayers(state, { childAmount: 1.5, paranoidAmount: 1.0,
-  reason: 'Жестокая/радикальная карта действия' });
-}
-    executeActionEffect(state, uid, text, null);
+    const isRadicalAction = /забери|конфискац|уничтож|поменя|обменя|молчать|тихий час|карантин|украд|краж/.test(lower);
+    if (isRadicalAction) {
+      addStressToPlayers(state, { childAmount: 1.5, paranoidAmount: 1.0, reason: 'Жестокая/радикальная карта действия' });
+    }
+    executeActionEffect(state, uid, text, []);
   });
 }
 
 function confirmActionTarget(targetUid) {
   if (!pendingActionTarget) return;
-  const { ownerUid, actionText } = pendingActionTarget;
-  pendingActionTarget = null;
+  const { ownerUid, actionText, maxTargets = 1, targets = [] } = pendingActionTarget;
 
+  if (targets.includes(targetUid)) return;
+  const nextTargets = [...targets, targetUid];
+
+  // Если нужно 2 цели и выбран только первый игрок — ждём клика по второму
+  if (nextTargets.length < maxTargets) {
+    pendingActionTarget.targets = nextTargets;
+    renderAll();
+    return;
+  }
+
+  pendingActionTarget = null;
   mutateState(state => {
     const pl = state.players[ownerUid];
-    if (!pl || !pl.action) return;
+    if (!pl || !pl.action || pl.action.used) return;
     pl.action.used = true;
     pl.action.revealed = true;
-    const isRadicalAction = /забери|конфискац|уничтож|поменяйся|обменяйся|молчать|тихий час|карантин|украд|краж/.test(actionText.toLowerCase());
-if (isRadicalAction) {
-  addStressToPlayers(state, { childAmount: 1.5, paranoidAmount: 1.0,
-  reason: 'Жестокая/радикальная карта действия' });
-}
-    executeActionEffect(state, ownerUid, actionText, targetUid);
+    const isRadicalAction = /забери|конфискац|уничтож|поменя|обменя|молчать|тихий час|карантин|украд|краж|бунт на корабле/.test(actionText.toLowerCase());
+    if (isRadicalAction) {
+      addStressToPlayers(state, { childAmount: 1.5, paranoidAmount: 1.0, reason: 'Жестокая/радикальная карта действия' });
+    }
+    executeActionEffect(state, ownerUid, actionText, nextTargets);
   });
 }
 
@@ -1249,7 +1270,10 @@ function toggleExile(uid) {
   mutateState(state => {
     const p = state.players[uid];
     p.exiled = !p.exiled;
-    if (p.exiled) addStressToPlayers(state, { childAmount: 1.0, paranoidAmount: 0.5, reason: 'Изгнание выжившего на голосовании' });
+        if (p.exiled) {
+      addStressToPlayers(state, { childAmount: 1.0, paranoidAmount: 0.5, reason: 'Изгнание выжившего на голосовании' });
+      relieveStressFromSource(state, p.uid, p.name);
+    }
     const list = getSortedPlayers(state);
     const alive = list.filter(pl => !pl.exiled).length;
     const seats = Math.floor(list.length / 2);
@@ -1310,9 +1334,12 @@ function applyVoteOutcome(state) {
 
   if (leaders.length === 1 && state.players[leaders[0]]) {
     // Явный лидер один — изгоняем
-    state.players[leaders[0]].exiled = true;
+    const exiledPlayer = state.players[leaders[0]];
+    exiledPlayer.exiled = true;
     state.tieCandidates = null;
     addStressToPlayers(state, { childAmount: 1.0, paranoidAmount: 0.5, reason: 'Изгнание выжившего на голосовании' });
+    relieveStressFromSource(state, exiledPlayer.uid, exiledPlayer.name);
+
     checkAndTriggerFinal(state);
   } else if (leaders.length > 1) {
     // Спорный момент (ничья между лидерами) — запускаем переголосование с речью 60с!
@@ -1398,7 +1425,7 @@ function isBeastkin(player) {
 
 
 
-function addStressToPlayers(state, { childAmount = 0, paranoidAmount = 0, filterFn = null, reason = 'Событие за столом' } = {}) {
+function addStressToPlayers(state, { childAmount = 0, paranoidAmount = 0, filterFn = null, reason = 'Событие за столом', sourceUid = null } = {}) {
   getSortedPlayers(state).forEach(pl => {
     if (pl.exiled) return;
     if (filterFn && !filterFn(pl)) return;
@@ -1409,13 +1436,27 @@ function addStressToPlayers(state, { childAmount = 0, paranoidAmount = 0, filter
 
     if (delta !== 0) {
       pl.trauma = Math.max(0, Math.round(((pl.trauma || 0) + delta) * 10) / 10);
-      if (reason) {
-        pl.stressLog = pl.stressLog || [];
-        pl.stressLog.push(`${reason} (+${delta})`);
+      pl.stressLog = pl.stressLog || [];
+      pl.stressLog.push(`${reason} (+${delta})`);
+      if (sourceUid) {
+        pl.stressSources = pl.stressSources || {};
+        pl.stressSources[sourceUid] = Math.round(((pl.stressSources[sourceUid] || 0) + delta) * 10) / 10;
       }
     }
   });
 }
+
+function relieveStressFromSource(state, exiledUid, exiledName = 'угроза') {
+  getSortedPlayers(state).forEach(pl => {
+    if (pl.exiled || !pl.stressSources || !pl.stressSources[exiledUid]) return;
+    const relief = pl.stressSources[exiledUid];
+    delete pl.stressSources[exiledUid];
+    pl.trauma = Math.max(0, Math.round(((pl.trauma || 0) - relief) * 10) / 10);
+    pl.stressLog = pl.stressLog || [];
+    pl.stressLog.push(`Облегчение: ${exiledName} изгнан (-${relief})`);
+  });
+}
+
 
 function evaluateCardStress(state, ownerUid, statKey, cardText) {
   if (!cardText) return;
@@ -1429,8 +1470,10 @@ function evaluateCardStress(state, ownerUid, statKey, cardText) {
         childAmount: 1.5,
         paranoidAmount: 1.0,
         filterFn: pl => pl.uid !== ownerUid,
-        reason: 'Жуткая карта: ' + cardText.slice(0, 28)
+        reason: 'Жуткая карта: ' + cardText.slice(0, 28),
+        sourceUid: ownerUid
       });
+
     }
   }
 
@@ -1442,6 +1485,7 @@ function evaluateCardStress(state, ownerUid, statKey, cardText) {
       paranoidAmount: 1.0,
       filterFn: pl => pl.uid !== ownerUid,
       reason: 'Подозрительный факт: ' + cardText.slice(0, 28)
+      sourceUid: ownerUid
     });
   }
 
@@ -1775,13 +1819,17 @@ function renderAll() {
   document.getElementById('phaseTitle').textContent = phase.title + stepHint;
   document.getElementById('phaseDesc').innerHTML = phase.id === 'final'   ? phase.desc + calculateFinalOutcome()   : phase.desc;
   if (pendingActionTarget) {
-  document.getElementById('phaseDesc').innerHTML = `
-    <div style="padding:10px; background:rgba(116,42,42,0.85); border:1px solid #f56565; border-radius:8px; color:#fff; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-      <span>🎯 <b>Выберите цель для карты:</b> ${pendingActionTarget.actionText}</span>
-      <button class="exile-btn" onclick="cancelActionTarget()">✕ Отменить выбор</button>
-    </div>
-  `;
+    const pickedCount = (pendingActionTarget.targets || []).length;
+    const totalNeed = pendingActionTarget.maxTargets || 1;
+    const progressHint = totalNeed > 1 ? ` (Выбрано: ${pickedCount} из ${totalNeed})` : '';
+    document.getElementById('phaseDesc').innerHTML = `
+      <div style="padding:10px; background:rgba(116,42,42,0.85); border:1px solid #f56565; border-radius:8px; color:#fff; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <span>🎯 <b>Выберите цель${progressHint}:</b> ${pendingActionTarget.actionText}</span>
+        <button class="exile-btn" onclick="cancelActionTarget()">✕ Отменить выбор</button>
+      </div>
+    `;
 }
+
   document.getElementById('nextPhaseBtn').style.display = host ? '' : 'none';
   document.querySelector('button[onclick="prevPhase()"]').style.display = host ? '' : 'none';
   document.getElementById('timerStartBtn').style.display = host ? '' : 'none';
@@ -1923,19 +1971,27 @@ function renderAll() {
         <span>${trLabel} ℹ️</span><div>${hostBtns}</div>
       </div>`;
     }
-     let targetActionHtml = '';
+      let targetActionHtml = '';
      if (pendingActionTarget) {
-     const lowerAct = pendingActionTarget.actionText.toLowerCase();
-     const isVeto = /вето|отмени.*изгнани|спаси/.test(lowerAct);
-     const canTargetThis = isVeto ? p.exiled : (!p.exiled && p.uid !== pendingActionTarget.ownerUid);
-     if (canTargetThis) {
-       targetActionHtml = `
-         <button class="vote-btn" style="background:#553c9a; border-color:#9f7aea; color:#fff; margin-top:6px;" onclick="confirmActionTarget('${p.uid}')">
-           🎯 Выбрать целью для карты действия
-       </button>
-     `;
-   }
- }
+       const lowerAct = pendingActionTarget.actionText.toLowerCase();
+       const isVeto = /вето|отмени.*изгнани|спаси/.test(lowerAct);
+       const allowSelf = /включая себя|себя или/.test(lowerAct) && !/не включая|кроме себя/.test(lowerAct);
+       const alreadyPicked = (pendingActionTarget.targets || []).includes(p.uid);
+       const canTargetThis = isVeto
+         ? p.exiled
+         : (!p.exiled && (allowSelf || p.uid !== pendingActionTarget.ownerUid));
+
+       if (alreadyPicked) {
+         targetActionHtml = `<div class="votes-result-badge" style="background:#22543d; border-color:#48bb78; color:#9ae6b4; margin-top:6px;">✅ Выбран первым — выберите второго игрока</div>`;
+       } else if (canTargetThis) {
+         targetActionHtml = `
+           <button class="vote-btn" style="background:#553c9a; border-color:#9f7aea; color:#fff; margin-top:6px;" onclick="confirmActionTarget('${p.uid}')">
+             🎯 Выбрать целью для карты действия
+           </button>
+         `;
+       }
+     }
+
 
     
     let voteHtml = '';
