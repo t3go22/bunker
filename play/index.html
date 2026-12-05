@@ -489,15 +489,17 @@ const SUPABASE_URL = 'https://uwdyohfwcgbmasbiizml.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV3ZHlvaGZ3Y2dibWFzYmlpem1sIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxNjgwOTUsImV4cCI6MjExMTc0NDA5NX0.kc6InQ1v1zI2ccWTnpLlKe5x8oyNbv6cPgOHKC19Pyg';
 
 const PHASES = [
-  { id: 'lobby', title: 'Ожидание игроков в лобби', desc: 'Скиньте код или ссылку друзьям. Когда все зайдут, Хост нажимает «🎲 Новая раздача»!', limit: 0, onlyFirstTwo: false },
-  { id: 'r1', title: 'Раунд 1: Знакомство', desc: 'В свой ход откройте 1 карту на выбор: только БИОЛОГИЮ или ПРОФЕССИЮ.', limit: 1, onlyFirstTwo: true },
-  { id: 'v1', title: 'Голосование #1 (или разминка)', desc: 'Обсудите открытые карты. При необходимости Хост изгоняет 1 игрока и переходит дальше.', limit: 0, onlyFirstTwo: false },
-  { id: 'r2', title: 'Раунд 2: Интрига', desc: 'Откройте любые 2 карты на выбор. Можно скрыть слабую сторону за багажом или фактом!', limit: 2, onlyFirstTwo: false },
-  { id: 'v2', title: 'Голосование #2', desc: 'Голосуйте в Discord, после чего Хост нажимает «Изгнать» на выбывшем.', limit: 0, onlyFirstTwo: false },
-  { id: 'r3', title: 'Раунд 3: Скрытые козыри', desc: 'Откройте ещё 2 карты на выбор и при желании разыграйте Карту действия.', limit: 2, onlyFirstTwo: false },
-  { id: 'v3', title: 'Голосование #3', desc: 'Решающий отбор перед финалом. Изгоните лишних участников.', limit: 0, onlyFirstTwo: false },
-  { id: 'r4', title: 'Раунд 4: Финальный добор', desc: 'Откройте оставшиеся важные характеристики перед последним голосованием.', limit: 2, onlyFirstTwo: false },
-  { id: 'final', title: '🏆 ФИНАЛ: Состав Бункера сформирован!', desc: 'Все закрытые карты выживших раскрыты. Поздравляем с попаданием в убежище!', limit: 0, onlyFirstTwo: false }
+  { id: 'lobby', title: 'Ожидание игроков', desc: 'Хост нажимает «Новая раздача», когда все зашли.', limit: 0 },
+  { id: 'r1', title: 'Раунд 1: Знакомство', desc: 'Каждый по очереди открывает 1 карту (Биологию или Профессию) и говорит 30с. Голосования в 1-м раунде нет.', limit: 1, onlyFirstTwo: true },
+  { id: 'r2', title: 'Раунд 2: Углубление', desc: 'Открываем по 2 любые закрытые характеристики и убеждаем остальных.', limit: 2 },
+  { id: 'v2', title: 'Голосование #1', desc: 'Тайное голосование против самого бесполезного кандидата.', limit: 0 },
+  { id: 'r3', title: 'Раунд 3: Скрытые козыри', desc: 'Открываем по 2 характеристики. Самое время для карт действий!', limit: 2 },
+  { id: 'v3', title: 'Голосование #2', desc: 'Тайное голосование на выбывание.', limit: 0 },
+  { id: 'r4', title: 'Раунд 4: Последний аргумент', desc: 'Открываем по 2 оставшиеся характеристики перед решающим отбором.', limit: 2 },
+  { id: 'v4', title: 'Голосование #3', desc: 'Решающее голосование перед финалом.', limit: 0 },
+  { id: 'overtime', title: 'Дополнительный раунд (Овертайм)', desc: 'В бункере всё ещё больше половины игроков! Открываем по 1 карте (если есть закрытые) и проводим отбор.', limit: 1 },
+  { id: 'v_ot', title: 'Решающее голосование (Овертайм)', desc: 'Голосуем до тех пор, пока в игре не останется ровно половина участников.', limit: 0 },
+  { id: 'final', title: 'Финал: Состав бункера сформирован!', desc: 'Мест хватило ровно половине. Вскрыты все карты — подводим итог выживания!', limit: 0 }
 ];
 
 let myId = localStorage.getItem('bunker_uid') || ('u_' + Math.random().toString(36).substr(2, 9));
@@ -919,27 +921,37 @@ function handleTurnButton() {
         state.pauseVotes = {};
         state.votes = {};
         state.votesRevealed = false;
-        freshList.forEach(p => p.openedThisRound = 0);
-      } else {
-        state.turnsDoneInRound = doneCount;
-        state.activeTurnIdx = getNextAliveIdx(freshList, state.activeTurnIdx || 0);
-        state.turnStep = 'pick';
-        state.timerEnd = Date.now() + 60000;
-        state.isPaused = false;
-        state.pausedRemaining = 60;
-        state.pauseVotes = {};
+        state.tieCandidates = null;
+        freshList.forEach(p => {
+          p.openedThisRound = 0;
+          p.immuneThisVote = false;
+        });
       }
-    });
-  }
 }
 
 function nextPhase() {
   if (!isHost()) return;
   pendingPicks = [];
   mutateState(state => {
-    const nextIdx = Math.min(PHASES.length - 1, (state.phaseIdx || 0) + 1);
-    const phase = PHASES[nextIdx];
     const list = getSortedPlayers(state);
+    const alive = list.filter(pl => !pl.exiled).length;
+    const seats = Math.max(1, Math.floor(list.length / 2));
+    const curPhase = PHASES[state.phaseIdx || 0];
+
+    let nextIdx = (state.phaseIdx || 0) + 1;
+
+    // Если прошли овертайм-голосование, но выживших всё ещё больше половины — возвращаемся в овертайм
+    if (curPhase && curPhase.id === 'v_ot' && alive > seats) {
+      nextIdx = PHASES.findIndex(ph => ph.id === 'overtime');
+    }
+
+    // Не пускаем в Финал раньше времени, если выживших больше 50%
+    if (PHASES[nextIdx] && PHASES[nextIdx].id === 'final' && alive > seats && list.length >= 2) {
+      nextIdx = PHASES.findIndex(ph => ph.id === 'overtime');
+    }
+
+    nextIdx = Math.max(0, Math.min(PHASES.length - 1, nextIdx));
+    const phase = PHASES[nextIdx];
 
     state.phaseIdx = nextIdx;
     state.turnsDoneInRound = 0;
@@ -949,13 +961,14 @@ function nextPhase() {
     state.pauseVotes = {};
     state.votes = {};
     state.votesRevealed = false;
-
+    state.tieCandidates = null;
 
     list.forEach(p => {
       p.openedThisRound = 0;
+      p.immuneThisVote = false;
       if (phase.id === 'final' && !p.exiled && p.stats) {
-        CATEGORIES.forEach(c => p.stats[c.key].revealed = true);
-        p.action.revealed = true;
+        CATEGORIES.forEach(c => { if (p.stats[c.key]) p.stats[c.key].revealed = true; });
+        if (p.action) p.action.revealed = true;
       }
     });
 
@@ -1072,14 +1085,42 @@ function toggleExile(uid) {
     }
   });
 }
-function applyVoteOutcome(state) {
-  const phase = PHASES[state.phaseIdx || 0];
-  if (phase.id === 'v1') return; // В 1-м раунде изгнание только по решению хоста
+function toggleRoundImmunity(uid) {
+  if (uid !== myId && !isHost()) return;
+  mutateState(state => {
+    const p = state.players[uid];
+    if (!p || p.exiled) return;
+    p.immuneThisVote = !p.immuneThisVote;
+  });
+}
 
+function checkAndTriggerFinal(state) {
+  const list = getSortedPlayers(state);
+  const alive = list.filter(pl => !pl.exiled).length;
+  const seats = Math.max(1, Math.floor(list.length / 2));
+
+  if (alive <= seats && list.length >= 2) {
+    state.phaseIdx = PHASES.length - 1; // Финал
+    state.tieCandidates = null;
+    list.forEach(pl => {
+      if (!pl.exiled && pl.stats) {
+        CATEGORIES.forEach(c => { if (pl.stats[c.key]) pl.stats[c.key].revealed = true; });
+        if (pl.action) pl.action.revealed = true;
+      }
+    });
+    return true;
+  }
+  return false;
+}
+
+function applyVoteOutcome(state) {
   const votesObj = state.votes || {};
   const counts = {};
   let max = 0;
+
   Object.values(votesObj).forEach(targetId => {
+    const targetPlayer = state.players[targetId];
+    if (!targetPlayer || targetPlayer.exiled || targetPlayer.immuneThisVote) return;
     counts[targetId] = (counts[targetId] || 0) + 1;
     if (counts[targetId] > max) max = counts[targetId];
   });
@@ -1087,24 +1128,21 @@ function applyVoteOutcome(state) {
   if (max === 0) return;
   const leaders = Object.keys(counts).filter(uid => counts[uid] === max);
 
-  // Если лидер один (нет ничьей) — изгоняем автоматически
   if (leaders.length === 1 && state.players[leaders[0]]) {
+    // Явный лидер один — изгоняем
     state.players[leaders[0]].exiled = true;
+    state.tieCandidates = null;
     addTraumaToAliveChildren(state, 1);
-
-
-    const list = getSortedPlayers(state);
-    const alive = list.filter(pl => !pl.exiled).length;
-    const seats = Math.floor(list.length / 2);
-    if (alive === seats && list.length >= 4) {
-      state.phaseIdx = PHASES.length - 1;
-      list.forEach(pl => {
-        if (!pl.exiled && pl.stats) {
-          CATEGORIES.forEach(c => pl.stats[c.key].revealed = true);
-          pl.action.revealed = true;
-        }
-      });
-    }
+    checkAndTriggerFinal(state);
+  } else if (leaders.length > 1) {
+    // Спорный момент (ничья между лидерами) — запускаем переголосование с речью 60с!
+    state.tieCandidates = leaders;
+    state.votes = {};
+    state.votesRevealed = false;
+    state.timerEnd = Date.now() + 60000;
+    state.isPaused = false;
+    state.pausedRemaining = 60;
+    state.pauseVotes = {};
   }
 }
 
@@ -1114,6 +1152,10 @@ function castVote(targetUid) {
   if (!phase.id.startsWith('v') || roomData.votesRevealed) return;
   const me = roomData.players[myId];
   if (!me || me.exiled) return;
+
+  const target = roomData.players[targetUid];
+  if (!target || target.exiled || target.immuneThisVote) return;
+  if (roomData.tieCandidates && !roomData.tieCandidates.includes(targetUid)) return;
 
   mutateState(state => {
     const votes = state.votes || {};
@@ -1146,6 +1188,7 @@ function resetVotes() {
   mutateState(state => {
     state.votes = {};
     state.votesRevealed = false;
+    state.tieCandidates = null;
   });
 }
 
@@ -1316,13 +1359,22 @@ setInterval(() => {
           const doneCount = (state.turnsDoneInRound || 0) + 1;
 
           if (doneCount >= aliveCount) {
-            state.phaseIdx = Math.min(PHASES.length - 1, (state.phaseIdx || 0) + 1);
+            const seats = Math.max(1, Math.floor(freshList.length / 2));
+            let nextIdx = Math.min(PHASES.length - 1, (state.phaseIdx || 0) + 1);
+            if (PHASES[nextIdx] && PHASES[nextIdx].id === 'final' && aliveCount > seats) {
+              nextIdx = PHASES.findIndex(ph => ph.id === 'overtime');
+            }
+            state.phaseIdx = nextIdx;
             state.turnsDoneInRound = 0;
             state.turnStep = 'pick';
             state.timerEnd = 0;
             state.votes = {};
             state.votesRevealed = false;
-            freshList.forEach(p => p.openedThisRound = 0);
+            state.tieCandidates = null;
+            freshList.forEach(p => {
+              p.openedThisRound = 0;
+              p.immuneThisVote = false;
+            });
           } else {
             state.turnsDoneInRound = doneCount;
             state.activeTurnIdx = getNextAliveIdx(freshList, state.activeTurnIdx || 0);
@@ -1337,7 +1389,7 @@ setInterval(() => {
     }, 2500);
   }
 
-  // 2. Авто-голосование ботов (голосуют только против других ботов, игрока не трогают)
+  // 2. Авто-голосование ботов (учитывает иммунитет и переголосование при ничьей)
   if (phase.id.startsWith('v') && !roomData.votesRevealed) {
     const votesObj = roomData.votes || {};
     const aliveBots = list.filter(p => !p.exiled && p.isBot && !votesObj[p.uid]);
@@ -1352,7 +1404,13 @@ setInterval(() => {
         const freshList = getSortedPlayers(state);
         const votes = state.votes || {};
         const pendingBots = freshList.filter(p => !p.exiled && p.isBot && !votes[p.uid]);
-        const botTargets = freshList.filter(p => !p.exiled && p.isBot);
+
+        // Выбираем только живых ботов без иммунитета и входящих в список ничьей (если идёт переголосование)
+        const botTargets = freshList.filter(p => {
+          if (p.exiled || !p.isBot || p.immuneThisVote) return false;
+          if (state.tieCandidates && !state.tieCandidates.includes(p.uid)) return false;
+          return true;
+        });
 
         if (pendingBots.length > 0 && botTargets.length > 0) {
           const voter = pendingBots[0];
@@ -1360,6 +1418,7 @@ setInterval(() => {
           const target = validTargets.length > 0
             ? validTargets[Math.floor(Math.random() * validTargets.length)]
             : botTargets[0];
+
           votes[voter.uid] = target.uid;
           state.votes = votes;
 
@@ -1371,7 +1430,7 @@ setInterval(() => {
           }
         }
       }).finally(() => { botActionLock = false; });
-    }, 1500);
+    }, 1200);
   }
 }, 1500);
 
@@ -1408,9 +1467,11 @@ function renderAll() {
   let stepHint = '';
   if (phase.limit > 0) {
     stepHint = step === 'pick' ? ' [Этап 1/2: Выбор карт — 60с]' : ' [Этап 2/2: Речь и обоснование — 30с]';
-  } else if (isVotePhase) {
-    stepHint = roomData.votesRevealed ? ' [Итоги вскрыты!]' : ` [Проголосовало: ${votedCount}/${aliveList.length}]`;
+    } else if (isVotePhase) {
+    const tieText = roomData.tieCandidates ? ' ⚠️ ПЕРЕГОЛОСОВАНИЕ МЕЖДУ ЛИДЕРАМИ (60с на защиту!)' : '';
+    stepHint = roomData.votesRevealed ? ' [Итоги вскрыты!]' : ` [Проголосовало: ${votedCount}/${aliveList.length}]${tieText}`;
   }
+
 
   document.getElementById('phaseTitle').textContent = phase.title + stepHint;
   document.getElementById('phaseDesc').innerHTML = phase.id === 'final'   ? phase.desc + calculateFinalOutcome()   : phase.desc;
@@ -1525,42 +1586,34 @@ function renderAll() {
 
     let voteHtml = '';
     if (isVotePhase && !p.exiled) {
-      if (!roomData.votesRevealed && canIVote) {
+      const isInTie = !roomData.tieCandidates || roomData.tieCandidates.includes(p.uid);
+      if (p.immuneThisVote) {
+        voteHtml = `<div class="votes-result-badge" style="background:#1c3d2e; border-color:#38a169; color:#9ae6b4;">🛡️ Иммунитет на этот раунд</div>`;
+      } else if (!roomData.votesRevealed && canIVote && isInTie) {
         const votedForHim = votesObj[myId] === p.uid;
         voteHtml = `
           <button class="vote-btn ${votedForHim ? 'my-choice' : ''}" onclick="castVote('${p.uid}')">
             ${votedForHim ? '🎯 Ваш голос против (отменить)' : '🗳 Голосовать против'}
           </button>
         `;
-      } else if (roomData.votesRevealed) {
+      } else if (roomData.votesRevealed && isInTie) {
         voteHtml = `<div class="votes-result-badge">Голосов против: ${pVotes} ${isMostVoted ? '💀' : ''}</div>`;
       }
     }
 
-    let childTraumaHtml = '';
-    const bioRevealed = isMe || (p.stats && p.stats.biology && p.stats.biology.revealed) || phase.id === 'final';
-    if (p.isChild && !p.exiled && bioRevealed) {
-      const tr = p.trauma || 0;
-      const trLabel = tr === 0 ? '💚 Психика: Стабильна (0)' : tr === 1 ? '💛 Лёгкий стресс (1/2)' : `🧠 Психотравма (${tr})`;
-      const hostBtns = host
-    ? ` <button class="exile-btn" style="padding:2px 6px;" onclick="adjustChildTrauma('${p.uid}', -1)">-1</button>
-        <button class="exile-btn" style="padding:2px 6px;" onclick="adjustChildTrauma('${p.uid}', 1)">+1</button>`
-    : '';
-  childTraumaHtml = `<div style="margin-top:6px; padding:6px 10px; border-radius:6px; background:rgba(26,32,44,0.85); border:1px solid #4a5568; font-size:0.84rem; display:flex; justify-content:space-between; align-items:center;">
-    <span>${trLabel}</span><div>${hostBtns}</div>
-  </div>`;
-}
-
     const meBadge = isMe ? `<span class="me-badge">ВЫ</span>` : '';
     const turnBadge = isTurn ? `<span class="turn-badge">${step === 'pick' ? '🤔 ВЫБИРАЕТ' : '🎤 ГОВОРИТ'}</span>` : '';
     const votedDot = (isVotePhase && !roomData.votesRevealed && votesObj[p.uid] && !p.exiled) ? `<span class="round-badge done">✓</span>` : '';
+    const immuneBtn = (!p.exiled && (isMe || host))
+      ? `<button class="exile-btn" style="background:${p.immuneThisVote ? '#2f855a' : '#2d3748'}; border-color:#48bb78;" title="Иммунитет на текущее голосование" onclick="toggleRoundImmunity('${p.uid}')">🛡️</button>`
+      : '';
     const exileBtn = host ? `<button class="exile-btn" onclick="toggleExile('${p.uid}')">${p.exiled ? 'Вернуть' : 'Изгнать'}</button>` : '';
 
     card.innerHTML = `
       <div class="player-header">
         <span style="font-weight: bold; font-size: 1.05rem;">${p.name}</span>
         <div style="display:flex; gap:5px; align-items:center;">
-          ${meBadge}${turnBadge}${votedDot}${exileBtn}
+          ${meBadge}${turnBadge}${votedDot}${immuneBtn}${exileBtn}
         </div>
       </div>
       ${statsHtml}
