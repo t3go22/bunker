@@ -982,9 +982,24 @@ function advanceToNextPhase(state) {
         p.trauma = Math.round(((p.trauma || 0) + 0.75) * 10) / 10;
         p.stressLog = p.stressLog || [];
         p.stressLog.push('Аллергия на шерсть зверолюда в бункере (+0.75)');
-    }
+      }
 
-  });
+      // Пассивная адаптация психики между раундами (-0.5)
+      if (!p.exiled && (p.isChild || isParanoid(p)) && (p.trauma || 0) > 0 && phase.limit > 0) {
+        const calm = Math.min(p.trauma, 0.5);
+        p.trauma = Math.round((p.trauma - calm) * 10) / 10;
+        p.stressLog = p.stressLog || [];
+        p.stressLog.push(`Адаптация за спокойный перерыв (-${calm})`);
+      }
+
+      // Если зверолюдов в живых больше нет — аллергия постепенно проходит (-1.0)
+      if (!hasAliveBeast && !p.exiled && hasFurAllergy(p) && (p.trauma || 0) > 0 && phase.limit > 0) {
+        const relief = Math.min(p.trauma, 1.0);
+        p.trauma = Math.round((p.trauma - relief) * 10) / 10;
+        p.stressLog = p.stressLog || [];
+        p.stressLog.push(`Воздух очистился без зверолюдов (-${relief})`);
+      }
+    });
 
   if (phase.limit > 0 && list.length > 0) {
     const nextStart = getNextAliveIdx(list, state.roundStartIdx || 0);
@@ -1106,6 +1121,7 @@ function executeActionEffect(state, ownerUid, actionText, targetUids = []) {
           ? '✨ Отсутствует (страх снят картой действия)'
           : '✨ Полностью здоров (исцелено картой действия)';
         person.stats[statKey].revealed = true;
+        person.trauma = 0; person.stressLog.push('Обнимашки сняли весь стресс!');
       }
     });
     return;
@@ -1504,6 +1520,30 @@ function evaluateCardStress(state, ownerUid, statKey, cardText) {
     });
   }
 }
+  // 4. Антистресс и лекарства (вскрытие полезных карт снижает напряжение у уязвимых игроков)
+  const isCalming = /психолог|педагог|воспитател|аниматор|плюшев|акул|игрушк|гитар|музык|плеер|шоколад|сладост|настольн|книг|манг|питомец|собак|попуга/.test(lower);
+  if (isCalming) {
+    getSortedPlayers(state).forEach(pl => {
+      if (!pl.exiled && (pl.isChild || isParanoid(pl)) && (pl.trauma || 0) > 0) {
+        const heal = Math.min(pl.trauma, 1.0);
+        pl.trauma = Math.round((pl.trauma - heal) * 10) / 10;
+        pl.stressLog = pl.stressLog || [];
+        pl.stressLog.push(`Успокоение от карты «${cardText.slice(0, 22)}» (-${heal})`);
+      }
+    });
+  }
+
+  const isAntiAllergy = /антигистамин|аптечк|ингалятор|респиратор|очистител|врач|медик|фармацевт/.test(lower);
+  if (isAntiAllergy) {
+    getSortedPlayers(state).forEach(pl => {
+      if (!pl.exiled && hasFurAllergy(pl) && (pl.trauma || 0) > 0) {
+        const heal = Math.min(pl.trauma, 1.5);
+        pl.trauma = Math.round((pl.trauma - heal) * 10) / 10;
+        pl.stressLog = pl.stressLog || [];
+        pl.stressLog.push(`Лекарство/медик помогли от аллергии (-${heal})`);
+      }
+    });
+  }
 
 function adjustChildTrauma(uid, delta) {
   if (!isHost()) return;
