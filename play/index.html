@@ -1473,21 +1473,19 @@ function evaluateCardStress(state, ownerUid, statKey, cardText) {
         reason: 'Жуткая карта: ' + cardText.slice(0, 28),
         sourceUid: ownerUid
       });
-
     }
-  }
 
   // 2. Криминальные / сомнительные факты -> триггерят Параноиков (+1.0) и немного Детей (+0.5)
   const isSuspicious = /сидел|судим|хулиганств|тюрьм|вор|бандит|мошенник|нарко|алкогол|оружи|сект|преступ/.test(lower);
   if (isSuspicious) {
-    addStressToPlayers(state, {
+    addStressToPlayers(state, {      
       childAmount: 0.5,
       paranoidAmount: 1.0,
       filterFn: pl => pl.uid !== ownerUid,
       reason: 'Подозрительный факт: ' + cardText.slice(0, 28)
       sourceUid: ownerUid
-    });
-  }
+  });}
+  
 
   // 3. Реакция «Аллергия на шерсть + Зверолюд» при вскрытии любой из этих двух карт
   const list = getSortedPlayers(state).filter(p => !p.exiled);
@@ -1501,7 +1499,6 @@ function evaluateCardStress(state, ownerUid, statKey, cardText) {
       }
     });
   }
-}
 
 function adjustChildTrauma(uid, delta) {
   if (!isHost()) return;
