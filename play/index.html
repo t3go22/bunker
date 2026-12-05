@@ -1505,20 +1505,28 @@ function evaluateCardStress(state, ownerUid, statKey, cardText) {
       sourceUid: ownerUid
     });
   }
-
-  //3 Реакция «Аллергия на шерсть + Зверолюд».
+  
+  // 3. Реакция «Аллергия на шерсть + Зверолюд» (только при вскрытии самой Биологии зверолюда или Аллергии!)
   const list = getSortedPlayers(state).filter(p => !p.exiled);
-  const hasAliveBeast = list.some(p => isBeastkin(p));
+  const owner = state.players[ownerUid];
+  const ownerBioRevealed = owner && owner.stats && owner.stats.biology && owner.stats.biology.revealed;
 
-  if (hasAliveBeast && (isBeastkin(state.players[ownerUid]) || hasFurAllergy(state.players[ownerUid]))) {
+  const isRelevantCard =
+    (statKey === 'biology' && isBeastkin(owner)) ||
+    ((statKey === 'health' || statKey === 'phobia') && hasFurAllergy(owner) && ownerBioRevealed);
+
+  const hasRevealedBeast = list.some(p => isBeastkin(p) && p.stats && p.stats.biology && p.stats.biology.revealed);
+
+  if (hasRevealedBeast && isRelevantCard) {
     list.forEach(pl => {
       if (hasFurAllergy(pl)) {
         pl.trauma = Math.round(((pl.trauma || 0) + 1.0) * 10) / 10;
         pl.stressLog = pl.stressLog || [];
-        pl.stressLog.push('Обострение аллергии: в бункере замечен зверолюд (+1)');
+        pl.stressLog.push('Обострение аллергии: в бункере обнаружен зверолюд (+1)');
       }
     });
   }
+
   // 4. Антистресс и лекарства (вскрытие полезных карт снижает напряжение у уязвимых игроков)
   const isCalming = /психолог|педагог|воспитател|аниматор|плюшев|акул|игрушк|гитар|музык|плеер|шоколад|сладост|настольн|книг|манг|питомец|собак|попуга/.test(lower);
   if (isCalming) {
