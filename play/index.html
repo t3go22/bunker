@@ -1543,7 +1543,6 @@ function renderAll() {
   const isVotePhase = phase.id.startsWith('v');
   const votesObj = roomData.votes || {};
   const list = getSortedPlayers();
-  const list = getSortedPlayers();
   const activePlayer = list[roomData.activeTurnIdx || 0];
   const aliveList = list.filter(p => !p.exiled);
   const votedCount = aliveList.filter(p => votesObj[p.uid]).length;
