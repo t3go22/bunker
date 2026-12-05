@@ -878,7 +878,10 @@ function handleTurnButton() {
       mutateState(state => {
         const pl = state.players[myId];
         chosenKeys.forEach(k => {
-          if (pl && pl.stats && pl.stats[k]) pl.stats[k].revealed = true;
+          if (pl && pl.stats && pl.stats[k]) {
+            pl.stats[k].revealed = true;
+            evaluateCardStress(state, myId, k, pl.stats[k].value);
+          }
         });
         pl.openedThisRound = chosenKeys.length;
         state.turnStep = 'speak';
@@ -948,6 +951,10 @@ function advanceToNextPhase(state) {
     if (phase.id === 'final' && !p.exiled && p.stats) {
       CATEGORIES.forEach(c => { if (p.stats[c.key]) p.stats[c.key].revealed = true; });
       if (p.action) p.action.revealed = true;
+}  
+      const hasAliveBeast = list.some(pl => !pl.exiled && isBeastkin(pl));
+      if (hasAliveBeast && !p.exiled && hasFurAllergy(p) && phase.limit > 0) {
+      p.trauma = Math.round(((p.trauma || 0) + 0.75) * 10) / 10;
     }
   });
 
@@ -1133,7 +1140,10 @@ function toggleActionUsed(event, uid) {
     if (!pl || !pl.action || pl.action.used) return;
     pl.action.used = true;
     pl.action.revealed = true;
-    addTraumaToAliveChildren(state, 1);
+    const isRadicalAction = /забери|конфискац|уничтож|поменяйся|обменяйся|молчать|тихий час|карантин|украд|краж/.test(text.toLowerCase());
+if (isRadicalAction) {
+  addStressToPlayers(state, { childAmount: 1.5, paranoidAmount: 1.0 });
+}
     executeActionEffect(state, uid, text, null);
   });
 }
@@ -1148,7 +1158,10 @@ function confirmActionTarget(targetUid) {
     if (!pl || !pl.action) return;
     pl.action.used = true;
     pl.action.revealed = true;
-    addTraumaToAliveChildren(state, 1);
+    const isRadicalAction = /забери|конфискац|уничтож|поменяйся|обменяйся|молчать|тихий час|карантин|украд|краж/.test(actionText.toLowerCase());
+if (isRadicalAction) {
+  addStressToPlayers(state, { childAmount: 1.5, paranoidAmount: 1.0 });
+}
     executeActionEffect(state, ownerUid, actionText, targetUid);
   });
 }
@@ -1164,8 +1177,7 @@ function toggleExile(uid) {
   mutateState(state => {
     const p = state.players[uid];
     p.exiled = !p.exiled;
-    if (p.exiled) addTraumaToAliveChildren(state, 1);
-
+    if (p.exiled) addStressToPlayers(state, { childAmount: 1.0, paranoidAmount: 0.5 });
 
     const list = getSortedPlayers(state);
     const alive = list.filter(pl => !pl.exiled).length;
@@ -1229,7 +1241,7 @@ function applyVoteOutcome(state) {
     // Явный лидер один — изгоняем
     state.players[leaders[0]].exiled = true;
     state.tieCandidates = null;
-    addTraumaToAliveChildren(state, 1);
+    addStressToPlayers(state, { childAmount: 1.0, paranoidAmount: 0.5 });
     checkAndTriggerFinal(state);
   } else if (leaders.length > 1) {
     // Спорный момент (ничья между лидерами) — запускаем переголосование с речью 60с!
@@ -1293,12 +1305,75 @@ function exileTopVoted(targetUid) {
   if (!isHost()) return;
   toggleExile(targetUid);
 }
-function addTraumaToAliveChildren(state, amount = 1) {
+function isParanoid(player) {
+  if (!player || !player.stats) return false;
+  const phobia = (player.stats.phobia && player.stats.phobia.value || '').toLowerCase();
+  const health = (player.stats.health && player.stats.health.value || '').toLowerCase();
+  return /параной/.test(phobia + ' ' + health);
+}
+
+function hasFurAllergy(player) {
+  if (!player || !player.stats) return false;
+  const phobia = (player.stats.phobia && player.stats.phobia.value || '').toLowerCase();
+  const health = (player.stats.health && player.stats.health.value || '').toLowerCase();
+  return /аллерги.*шерст|шерст.*аллерги/.test(phobia + ' ' + health);
+}
+
+function isBeastkin(player) {
+  if (!player || !player.stats || !player.stats.biology) return false;
+  const bio = (player.stats.biology.value || '').toLowerCase();
+  return /фурри|зверолюд|кото-|кошко-|лис|волк|волчиц|медвед|антропоморф/.test(bio);
+}
+
+function addStressToPlayers(state, { childAmount = 0, paranoidAmount = 0, filterFn = null } = {}) {
   getSortedPlayers(state).forEach(pl => {
-    if (!pl.exiled && pl.isChild) {
-      pl.trauma = Math.max(0, (pl.trauma || 0) + amount);
+    if (pl.exiled) return;
+    if (filterFn && !filterFn(pl)) return;
+
+    let delta = 0;
+    if (pl.isChild) delta += childAmount;
+    if (isParanoid(pl)) delta += paranoidAmount;
+
+    if (delta !== 0) {
+      pl.trauma = Math.max(0, Math.round(((pl.trauma || 0) + delta) * 10) / 10);
     }
   });
+}
+
+function evaluateCardStress(state, ownerUid, statKey, cardText) {
+  if (!cardText) return;
+  const lower = cardText.toLowerCase();
+
+  // 1. Шокирующие / сверхъестественные карточки -> бьют по Детям (+1.5) и Параноикам (+1.0)
+  const isShocking = /варп|киборг|андроид|нургл|мутант|маньяк|убийц|каннибал|шизофрен|психоз|труп|зараж|чум|радиац|проклят|демон|некро|безум|кровь|пыток/.test(lower);
+  if (isShocking) {
+    addStressToPlayers(state, {
+      childAmount: 1.5,
+      paranoidAmount: 1.0,
+      filterFn: pl => pl.uid !== ownerUid
+    });
+  }
+
+  // 2. Криминальные / сомнительные факты -> триггерят ТОЛЬКО Параноиков (+1.0) и немного Детей (+0.5)
+  const isSuspicious = /сидел|судим|хулиганств|тюрьм|вор|бандит|мошенник|нарко|алкогол|оружи|сект|преступ/.test(lower);
+  if (isSuspicious) {
+    addStressToPlayers(state, {
+      childAmount: 0.5,
+      paranoidAmount: 1.0,
+      filterFn: pl => pl.uid !== ownerUid
+    });
+  }
+
+  // 3. Реакция «Аллергия на шерсть + Зверолюд» при вскрытии любой из этих двух карт
+  const list = getSortedPlayers(state).filter(p => !p.exiled);
+  const hasAliveBeast = list.some(p => isBeastkin(p));
+  if (hasAliveBeast && (isBeastkin(state.players[ownerUid]) || hasFurAllergy(state.players[ownerUid]))) {
+    list.forEach(pl => {
+      if (hasFurAllergy(pl)) {
+        pl.trauma = Math.round(((pl.trauma || 0) + 1.0) * 10) / 10;
+      }
+    });
+  }
 }
 
 function adjustChildTrauma(uid, delta) {
@@ -1347,15 +1422,39 @@ function calculateFinalOutcome() {
     }
   }
 
-  const traumatizedKids = survivors.filter(p => p.isChild && (p.trauma || 0) >= 2);
+    // 1. Проверка психотравм у детей (порог >= 2.5)
+  const traumatizedKids = survivors.filter(p => p.isChild && (p.trauma || 0) >= 2.5);
   if (traumatizedKids.length > 0) {
     const effectiveTrauma = hasPsych ? Math.max(0, traumatizedKids.length - 1) : traumatizedKids.length;
     if (effectiveTrauma > 0) {
-      const penalty = effectiveTrauma * 25;
+      const penalty = effectiveTrauma * 20;
       chance -= penalty;
-      notes.push(`🧠 Психотравмы у детей (${effectiveTrauma} чел.) из-за жестоких решений за столом (-${penalty}%)`);
+      notes.push(`🧠 Психотравмы у детей (${effectiveTrauma} чел.) от жестокости и шока (-${penalty}%)`);
     } else {
-      notes.push('💚 Психолог успешно проработал стресс у детей после пережитых событий');
+      notes.push('💚 Психолог помог детям справиться со стрессом после пережитых событий');
+    }
+  }
+
+  // 2. Проверка срывов у Параноиков (порог >= 2.5)
+  const brokenParanoids = survivors.filter(p => !p.isChild && isParanoid(p) && (p.trauma || 0) >= 2.5);
+  if (brokenParanoids.length > 0 && !hasPsych) {
+    const pPenalty = brokenParanoids.length * 15;
+    chance -= pPenalty;
+    notes.push(`👁️ Параноик дошёл до ручки из-за подозрительных соседей и устроил саботаж (-${pPenalty}%)`);
+  } else if (brokenParanoids.length > 0 && hasPsych) {
+    notes.push('🧘 Психолог вовремя успокоил параноика и предотвратил конфликт');
+  }
+
+  // 3. Проверка конфликта «Аллергия на шерсть + Зверолюд» в финале
+  const survivingBeasts = survivors.filter(p => isBeastkin(p));
+  const survivingAllergics = survivors.filter(p => hasFurAllergy(p));
+  if (survivingBeasts.length > 0 && survivingAllergics.length > 0) {
+    if (hasDoctor) {
+      chance -= 5;
+      notes.push('🤧 Аллергия на шерсть зверолюда: медик частично купировал приступы (-5%)');
+    } else {
+      chance -= 15;
+      notes.push('🤧 Тяжёлая аллергия на шерсть зверолюда в закрытой вентиляции бункера (-15%)');
     }
   }
 
@@ -1436,14 +1535,21 @@ setInterval(() => {
             return true;
           });
           const toOpen = shuffle(closed).slice(0, curPhase.limit);
-          toOpen.forEach(c => { bot.stats[c.key].revealed = true; });
+          toOpen.forEach(c => {
+            bot.stats[c.key].revealed = true;
+            evaluateCardStress(state, bot.uid, c.key, bot.stats[c.key].value);
+          });
           bot.openedThisRound = toOpen.length;
 
           // С вероятностью 25% бот применяет свою карту действия
           if (bot.action && !bot.action.used && Math.random() < 0.25) {
             bot.action.used = true;
             bot.action.revealed = true;
-            addTraumaToAliveChildren(state, 1);
+            const actText = (bot.action.value || '').toLowerCase();
+            if (/забери|конфискац|уничтож|поменяйся|обменяйся|молчать|тихий час|карантин|украд|краж/.test(actText)) {
+              addStressToPlayers(state, { childAmount: 1.5, paranoidAmount: 1.0 });
+            }
+            executeActionEffect(state, bot.uid, bot.action.value, null);
           }
 
           state.turnStep = 'speak';
@@ -1680,12 +1786,25 @@ function renderAll() {
     
     let childTraumaHtml = '';
     const bioRevealed = isMe || (p.stats && p.stats.biology && p.stats.biology.revealed) || phase.id === 'final';
-    if (p.isChild && !p.exiled && bioRevealed) {
-      const tr = p.trauma || 0;
-      const trLabel = tr === 0 ? '💚 Психика: Стабильна (0)' : tr === 1 ? '💛 Лёгкий стресс (1/2)' : `🧠 Психотравма (${tr})`;
+    const phobiaRevealed = isMe || (p.stats && p.stats.phobia && p.stats.phobia.revealed) || phase.id === 'final';
+    const healthRevealed = isMe || (p.stats && p.stats.health && p.stats.health.revealed) || phase.id === 'final';
+
+    const isVulnerableVisible =
+      (p.isChild && bioRevealed) ||
+      (isParanoid(p) && (phobiaRevealed || healthRevealed)) ||
+      (hasFurAllergy(p) && (phobiaRevealed || healthRevealed));
+
+    const tr = p.trauma || 0;
+    if (!p.exiled && isVulnerableVisible) {
+      const roleTag = hasFurAllergy(p) && !p.isChild && !isParanoid(p) ? 'Аллергия/Состояние' : 'Психика';
+      const trLabel = tr < 1.5
+        ? `💚 ${roleTag}: Норма (${tr})`
+        : tr < 2.5
+          ? `💛 ${roleTag}: Напряжение (${tr}/2.5)`
+          : `🧠 ${roleTag}: Критично (${tr})`;
       const hostBtns = host
-        ? ` <button class="exile-btn" style="padding:2px 6px;" onclick="adjustChildTrauma('${p.uid}', -1)">-1</button>
-            <button class="exile-btn" style="padding:2px 6px;" onclick="adjustChildTrauma('${p.uid}', 1)">+1</button>`
+        ? ` <button class="exile-btn" style="padding:2px 6px;" onclick="adjustChildTrauma('${p.uid}', -0.5)">-0.5</button>
+            <button class="exile-btn" style="padding:2px 6px;" onclick="adjustChildTrauma('${p.uid}', 0.5)">+0.5</button>`
         : '';
       childTraumaHtml = `<div style="margin-top:6px; padding:6px 10px; border-radius:6px; background:rgba(26,32,44,0.85); border:1px solid #4a5568; font-size:0.84rem; display:flex; justify-content:space-between; align-items:center;">
         <span>${trLabel}</span><div>${hostBtns}</div>
