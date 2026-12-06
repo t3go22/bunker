@@ -871,13 +871,13 @@ function hostStartNewGame() {
       newBunker[t.key] = list[Math.floor(Math.random() * list.length)];
     });
 
-    const decks = {};
-    CATEGORIES.forEach(c => {
-      const source = (PACK[c.key] && PACK[c.key].length) ? PACK[c.key] : DEFAULT_PACK[c.key];
-      decks[c.key] = drawWeightedCardsWithFifo(c.key, source, playersList.length);
-    });
-    const actionSource = (PACK.actions && PACK.actions.length) ? PACK.actions : DEFAULT_PACK.actions;
-    const actionDeck = drawWeightedCardsWithFifo('action', actionSource, playersList.length);
+   const decks = {};
+   CATEGORIES.forEach(c => {
+         const source = (PACK[c.key] && PACK[c.key].length) ? PACK[c.key] : ['Чистая генетика (стабильный прогноз)'];
+         decks[c.key] = drawWeightedCardsWithFifo(c.key, source, playersList.length);
+   });
+   const actionSource = (PACK.actions && PACK.actions.length) ? PACK.actions : ['Нет карты действия'];
+   const actionDeck = drawWeightedCardsWithFifo('action', actionSource, playersList.length);
 
 
     playersList.forEach((p, idx) => {
