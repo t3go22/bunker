@@ -988,6 +988,23 @@ if (/анорекс|дистроф/.test(healthLow) && /полн|толст|кр
     /полн|толст|крупн|130|140|150|качок|тяжел/
   );
 }
+      
+      // 3. Баланс для фэнтези-персонажей: воины, орки и паладины не получают острую паранойю, а маги — магофобию
+      const bioLow = (stats.biology.value || '').toLowerCase();
+      const phobiaLow = (stats.phobia.value || '').toLowerCase();
+
+      if (/орк|орчиха|паладин|наёмник|ветеран|воитель/.test(bioLow + ' ' + profLow)) {
+        if (/параной/.test((stats.health.value || '').toLowerCase())) {
+          stats.health.value = pickCompatible('health', /параной/);
+        }
+        if (/гемофоб|танатофоб|агорафоб/.test(phobiaLow)) {
+          stats.phobia.value = pickCompatible('phobia', /гемофоб|танатофоб|агорафоб/);
+        }
+      }
+
+      if (/маг|некромант|алхимик|магическим даром/.test(bioLow + ' ' + profLow) && /магофоб/.test(phobiaLow)) {
+        stats.phobia.value = pickCompatible('phobia', /магофоб/);
+      }
 
 // Ограничения для детей.
 if (bioInfo.isChild) {
@@ -1194,7 +1211,7 @@ function advanceToNextPhase(state) {
   }
   nextIdx = Math.max(0, Math.min(PHASES.length - 1, nextIdx));
   const phase = PHASES[nextIdx];
-  const hasMentor = list.some(pl => !pl.exiled && pl.stats && pl.stats.profession && pl.stats.profession.revealed && /капеллан|психолог|священник|пастор|воспитател|художник|комикс/.test((pl.stats.profession.value || '').toLowerCase()));
+  const hasMentor = list.some(pl => !pl.exiled && pl.stats && pl.stats.profession && pl.stats.profession.revealed && /капеллан|психолог|священник|пастор|воспитател|художник|комикс|бард|паладин/.test((pl.stats.profession.value || '').toLowerCase()));
   const hasBoardGameOrLeisure = list.some(pl => !pl.exiled && pl.stats && ['backpack', 'heavyBaggage', 'hobby'].some(k =>
   pl.stats[k] && pl.stats[k].revealed && /монопол|настольн|гитар|игральн|колода карт|кубик|d20|дайс|плюшев|акул|музык|плеер|книг|манг/.test((pl.stats[k].value || '').toLowerCase())
 ));
@@ -1804,6 +1821,10 @@ function getSpecies(player) {
   const bio = (player.stats.biology.value || '').toLowerCase();
   if (/сервитор|киборг|андроид|нургл|космодесант|астартес/.test(bio)) return 'sterile';
   if (isBeastkin(player)) return 'beastkin';
+  if (/полукровк|человек-эльф/.test(bio)) return 'half_elf';
+  if (/высший эльф|лесная эльф|тёмный эльф|дроу|эльф/.test(bio)) return 'elf';
+  if (/полуорк|орк|орчиха/.test(bio)) return 'orc';
+  if (/гном|дварф/.test(bio)) return 'dwarf';
   if (/человек|мужчина|женщина|парень|девушка|мальчик|девочка|дедушка|бабушка|скуф|гигачад|хикки|отрыжка/.test(bio)) return 'human';
   return 'other';
 }
@@ -1902,7 +1923,7 @@ function evaluateCardStress(state, ownerUid, statKey, cardText) {
   }
 
   // 4. Антистресс и лекарства (вскрытие полезных карт снижает напряжение у уязвимых игроков)
-  const isCalming = /психолог|педагог|воспитател|аниматор|капеллан|художник|комикс|плюшев|акул|игрушк|гитар|музык|игральн|колода карт|кубик|d20|дайс|плеер|шоколад|сладост|настольн|книг|манг|питомец|собак|попуга/.test(lower);
+  const isCalming = /психолог|педагог|воспитател|аниматор|капеллан|священник|пастор|монах|художник|комикс|бард|лютн|паладин|знахар|травник|плюшев|акул|игрушк|гитар|музык|плеер|шоколад|сладост|настольн|монопол|игральн|колода карт|кубик|d20|дайс|книг|манг|питомец|собак|попуга/.test(lower);
   if (isCalming) {
     getSortedPlayers(state).forEach(pl => {
       if (!pl.exiled && (pl.isChild || isParanoid(pl)) && (pl.trauma || 0) > 0) {
@@ -1959,6 +1980,7 @@ function calculateFinalOutcome() {
 
    const needsRepro = cat && (cat.needReproduction === true || /требуется продолжение рода|продолжение рода/i.test(cat.text || ''));
   if (needsRepro) {
+    const normSp = (sp === 'elf' || sp === 'half_elf') ? 'human' : sp;
     const speciesPairs = {}; // { human: { M: 0, F: 0 }, beastkin: { M: 0, F: 0 } }
     let hasPotentialChildPair = false;
 
@@ -2071,8 +2093,44 @@ function calculateFinalOutcome() {
       }
     }
   });
+   // 5. Проверка сценариев с обязательными вылазками наружу («Нужна вылазка наружу»)
+  const needsExpedition = cat && (cat.needExpedition === true || /вылазка наружу|выход из бункера|вылазки/i.test(cat.text || ''));
+  if (needsExpedition) {
+    const expeditionReady = survivors.filter(p => {
+      if (p.age < 15 || p.age > 65) return false;
+      const hLow = (p.stats && p.stats.health && p.stats.health.value || '').toLowerCase();
+      const pLow = (p.stats && p.stats.profession && p.stats.profession.value || '').toLowerCase();
+      const bLow = (p.stats && p.stats.biology && p.stats.biology.value || '').toLowerCase();
+      const phLow = (p.stats && p.stats.phobia && p.stats.phobia.value || '').toLowerCase();
+
+      // Не могут ходить в вылазки: слепые, с пороком сердца, каменной плотью, скверной или панической агорафобией
+      if (/слепота|порок сердца|каменной плоти|магическая скверна|агорафоб/.test(hLow + ' ' + phLow)) return false;
+
+      // Бойцы, следопыты, маги, паладины, орки и эльфы считаются элитными разведчиками
+      const isFighterOrScout = /боевой маг|паладин|следопыт|охотник|наёмник|ветеран|орк|орчиха|эльф|дроу/.test(pLow + ' ' + bLow);
+      return isFighterOrScout || /полностью здоров/.test(hLow);
+    });
+
+    const eliteScouts = expeditionReady.filter(p => {
+      const txt = ((p.stats.profession && p.stats.profession.value || '') + ' ' + (p.stats.biology && p.stats.biology.value || '')).toLowerCase();
+      return /боевой маг|паладин|следопыт|охотник|наёмник|ветеран|орк|орчиха|эльф|дроу/.test(txt);
+    });
+
+    if (expeditionReady.length === 0) {
+      chance -= 40;
+      notes.push('💀 Провал вылазок: в бункере не осталось ни одного здорового и боеспособного человека для выхода наружу (-40%)');
+    } else if (eliteScouts.length >= 2) {
+      chance += 15;
+      notes.push(`⚔️ Успешные вылазки: отряд опытных бойцов и разведчиков (${eliteScouts.length} чел.) без потерь добывает ресурсы снаружи (+15%)`);
+    } else if (eliteScouts.length === 1) {
+      chance += 5;
+      notes.push(`🗡️ Вылазки под контролем: есть подготовленный боец/разведчик для сопровождения группы (+5%)`);
+    } else {
+      chance -= 15;
+      notes.push('⚠️ Тяжёлые вылазки: выходить наружу приходится обычным жителям без боевого опыта (-15%)');
+    }
+  }
   chance = Math.max(5, Math.min(99, chance));
-  const verdict = chance >= 65
     ? '🏆 ИТОГ: УСПЕШНОЕ ВЫЖИВАНИЕ И ВОЗРОЖДЕНИЕ!'
     : chance >= 40
       ? '⚠️ ИТОГ: ТЯЖЁЛОЕ ВЫЖИВАНИЕ НА ГРАНИ СРЫВА'
