@@ -803,12 +803,12 @@ function resolveBiologyCard(rawText) {
 
   // Проверяем заданный в квадратных скобках диапазон возраста [мин-макс]
   let extractedAge = null;
-  const rangeMatch = cleanText.match(/\[(\d+)\s*[-–]\s*(\d+)\]/);
+   const rangeMatch = cleanText.match(/(?:\{age:|\[)\s*(\d+)\s*[-–]\s*(\d+)\s*(?:\}|\])/i);
   if (rangeMatch) {
     const minAge = parseInt(rangeMatch[1], 10);
     const maxAge = parseInt(rangeMatch[2], 10);
     extractedAge = Math.floor(Math.random() * (maxAge - minAge + 1)) + minAge;
-    cleanText = cleanText.replace(/\s*\[\d+\s*[-–]\s*\d+\]/, '').trim();
+    cleanText = cleanText.replace(/,?\s*(?:\{age:|\[)\s*\d+\s*[-–]\s*\d+\s*(?:\}|\])/i, '').trim();
   } else {
     const ageMatch = cleanText.match(/(\d+)\s*(?:год|года|лет)/i);
     if (ageMatch) {
