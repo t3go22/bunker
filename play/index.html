@@ -2205,7 +2205,7 @@ async function generateAiChronicle() {
     if (btn) btn.disabled = true;
 
     if (!webllmEngineInstance) {
-      const modelId = "Qwen2.5-1.5B-Instruct-q4f16_1-MLC";
+      const modelId = "Qwen2.5-3B-Instruct-q4f16_1-MLC";
       if (statusEl) statusEl.textContent = '⏳ Подготовка локальной нейросети...';
 
       webllmEngineInstance = await window.webllm.CreateMLCEngine(modelId, {
