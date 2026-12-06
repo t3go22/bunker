@@ -2078,6 +2078,8 @@ function renderAll() {
   const activePlayer = list[roomData.activeTurnIdx || 0];
   const aliveList = list.filter(p => !p.exiled);
   const votedCount = aliveList.filter(p => votesObj[p.uid]).length;
+  const mePlayer = roomData.players[myId];
+  const canIVote = isVotePhase && !roomData.votesRevealed && mePlayer && !mePlayer.exiled;
 
   const step = roomData.turnStep || 'pick';
   let stepHint = '';
@@ -2110,7 +2112,7 @@ function renderAll() {
       </div>
     `;
   }
-    if (isVotePhase && !roomData.votesRevealed && !roomData.tieCandidates && me && !me.exiled) {
+    if (isVotePhase && !roomData.votesRevealed && !roomData.tieCandidates && canIVote) {
       const votesObj = roomData.votes || {};
       const skipCount = Object.values(votesObj).filter(v => v === 'SKIP').length;
       const mySkip = votesObj[myId] === 'SKIP';
