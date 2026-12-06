@@ -900,16 +900,6 @@ const healthLow = (stats.health.value || '').toLowerCase();
 const bodyLow = (stats.bodyType.value || '').toLowerCase();
 const profLow = (stats.profession.value || '').toLowerCase();
 
-const pickCompatible = (deckKey, forbidRegex) => {
-  const deck = PACK[deckKey]?.length
-    ? PACK[deckKey]
-    : DEFAULT_PACK[deckKey] || ['Нормальное'];
-
-  const valid = deck.filter(item => !forbidRegex.test(item.toLowerCase()));
-  const pool = valid.length > 0 ? valid : deck;
-  return pool[Math.floor(Math.random() * pool.length)];
-};
-
 // Ожирение в здоровье не сочетается с худым телосложением.
 if (/ожирен/.test(healthLow) && /дрыщ|худ|дистроф|скелет|атлет|качок|стройн/.test(bodyLow)) {
   stats.bodyType.value = pickCompatible(
