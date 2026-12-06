@@ -513,15 +513,19 @@ const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 
 const PHASES = [
   { id: 'lobby', title: 'Ожидание игроков', desc: 'Хост нажимает «Новая раздача», когда все зашли.', limit: 0 },
-  { id: 'r1', title: 'Раунд 1: Знакомство', desc: 'Каждый по очереди открывает 1 карту (Биологию или Профессию) и говорит 30с. Голосования в 1-м раунде нет.', limit: 1, onlyFirstTwo: true },
-  { id: 'r2', title: 'Раунд 2: Углубление', desc: 'Открываем по 2 любые закрытые характеристики и убеждаем остальных.', limit: 2 },
-  { id: 'v2', title: 'Голосование #1', desc: 'Тайное голосование против самого бесполезного кандидата.', limit: 0 },
-  { id: 'r3', title: 'Раунд 3: Скрытые козыри', desc: 'Открываем по 2 характеристики. Самое время для карт действий!', limit: 2 },
+  { id: 'r1', title: 'Раунд 1: Знакомство', desc: 'Открываем 1 обязательную карту (Биологию или Профессию) и знакомимся. Голосования нет.', limit: 1, onlyFirstTwo: true },
+  { id: 'r2', title: 'Раунд 2: База + Интрига', desc: 'Открываем 2 карты: оставшуюся базовую (Биологию/Профессию) + 1 любую карту на выбор.', limit: 2, requireBothBase: true },
+  { id: 'v2', title: 'Голосование #1', desc: 'Тайное голосование. Доступен 1 свободный пропуск на всю игру, если есть сомнения.', limit: 0 },
+  { id: 'r3', title: 'Раунд 3: Углубление', desc: 'Открываем по 1 любой закрытой характеристике и защищаем своё место.', limit: 1 },
   { id: 'v3', title: 'Голосование #2', desc: 'Тайное голосование на выбывание.', limit: 0 },
-  { id: 'r4', title: 'Раунд 4: Последний аргумент', desc: 'Открываем по 2 оставшиеся характеристики перед решающим отбором.', limit: 2 },
-  { id: 'v4', title: 'Голосование #3', desc: 'Решающее голосование перед финалом.', limit: 0 },
-  { id: 'overtime', title: 'Дополнительный раунд (Овертайм)', desc: 'В бункере всё ещё больше половины игроков! Открываем по 1 карте (если есть закрытые) и проводим отбор.', limit: 1 },
-  { id: 'v_ot', title: 'Решающее голосование (Овертайм)', desc: 'Голосуем до тех пор, пока в игре не останется ровно половина участников.', limit: 0 },
+  { id: 'r4', title: 'Раунд 4: Скрытые детали', desc: 'Открываем по 1 характеристике. Самое время для карт действий!', limit: 1 },
+  { id: 'v4', title: 'Голосование #3', desc: 'Тайное голосование на выбывание.', limit: 0 },
+  { id: 'r5', title: 'Раунд 5: Предфинальный круг', desc: 'Открываем по 1 характеристике перед решающим отбором.', limit: 1 },
+  { id: 'v5', title: 'Голосование #4', desc: 'Тайное голосование на выбывание.', limit: 0 },
+  { id: 'r6', title: 'Раунд 6: Последний шанс', desc: 'Дополнительный круг (сработал пропуск голосования). Открываем ещё по 1 карте.', limit: 1 },
+  { id: 'v6', title: 'Голосование #5', desc: 'Решающее голосование перед финалом.', limit: 0 },
+  { id: 'overtime', title: 'Овертайм', desc: 'Выживших всё ещё больше половины! Открываем по 1 карте (если остались закрытые).', limit: 1 },
+  { id: 'v_ot', title: 'Голосование (Овертайм)', desc: 'Голосуем до тех пор, пока не останется ровно половина участников.', limit: 0 },
   { id: 'final', title: 'Финал: Состав бункера сформирован!', desc: 'Мест хватило ровно половине. Вскрыты все карты — подводим итог выживания!', limit: 0 }
 ];
 
@@ -831,7 +835,9 @@ function hostStartNewGame() {
     state.turnsDoneInRound = 0;
     state.votes = {};
     state.votesRevealed = false;
-    state.timerEnd = Date.now() + 60000;
+    state.freeSkipUsed = false;
+    state.tieCandidates = null;
+    state.autoNextPhaseAt = null;
     state.isPaused = false;
     state.pausedRemaining = 60;
     state.pauseVotes = {};
@@ -881,6 +887,20 @@ function toggleSelectCard(uid, key) {
   const st = p.stats[key];
   if (st.revealed) return;
   if (phase.onlyFirstTwo && key !== 'biology' && key !== 'profession') return;
+  if (phase.requireBothBase) {
+  const bioOpen = p.stats.biology && p.stats.biology.revealed;
+  const profOpen = p.stats.profession && p.stats.profession.revealed;
+  const missingBaseKey = !bioOpen ? 'biology' : (!profOpen ? 'profession' : null);
+
+  if (missingBaseKey && !pendingPicks.includes(key)) {
+    const picksAfter = [...pendingPicks, key];
+    // Если игрок набирает максимум (2 карты), среди них обязательно должна быть оставшаяся базовая карта
+    if (picksAfter.length >= phase.limit && !picksAfter.includes(missingBaseKey)) {
+      alert(`Во 2-м раунде нужно обязательно открыть оставшуюся базовую карту (${missingBaseKey === 'biology' ? 'Биологию' : 'Профессию'}) + 1 любую на выбор!`);
+      return;
+    }
+  }
+}
 
   const idx = pendingPicks.indexOf(key);
   if (idx >= 0) {
@@ -1438,13 +1458,25 @@ function applyVoteOutcome(state) {
   const votesObj = state.votes || {};
   const counts = {};
   let max = 0;
+  let skipVotes = 0;
 
   Object.values(votesObj).forEach(targetId => {
+    if (targetId === 'SKIP') {
+      skipVotes++;
+      return;
+    }
     const targetPlayer = state.players[targetId];
     if (!targetPlayer || targetPlayer.exiled || targetPlayer.immuneThisVote) return;
     counts[targetId] = (counts[targetId] || 0) + 1;
     if (counts[targetId] > max) max = counts[targetId];
   });
+
+  if (skipVotes > 0 && skipVotes >= max && !state.freeSkipUsed) {
+    state.freeSkipUsed = true;
+    state.tieCandidates = null;
+    state.autoNextPhaseAt = Date.now() + 6000;
+    return;
+  }
 
   if (max === 0) {
     state.autoNextPhaseAt = Date.now() + 5000;
@@ -1482,11 +1514,13 @@ function castVote(targetUid) {
   if (!phase.id.startsWith('v') || roomData.votesRevealed) return;
   const me = roomData.players[myId];
   if (!me || me.exiled) return;
-
-  const target = roomData.players[targetUid];
-  if (!target || target.exiled || target.immuneThisVote) return;
-  if (roomData.tieCandidates && !roomData.tieCandidates.includes(targetUid)) return;
-
+    if (targetUid === 'SKIP') {
+    if (roomData.freeSkipUsed || roomData.tieCandidates) return;
+  } else {
+    const target = roomData.players[targetUid];
+    if (!target || target.exiled || target.immuneThisVote) return;
+    if (roomData.tieCandidates && !roomData.tieCandidates.includes(targetUid)) return;
+  }
   mutateState(state => {
     const votes = state.votes || {};
     if (votes[myId] === targetUid) {
@@ -1860,7 +1894,15 @@ setInterval(() => {
             if (curPhase.onlyFirstTwo && c.key !== 'biology' && c.key !== 'profession') return false;
             return true;
           });
-          const toOpen = shuffle(closed).slice(0, curPhase.limit);
+          let orderedClosed = shuffle(closed);
+          if (curPhase.requireBothBase) {
+            orderedClosed.sort((a, b) => {
+              const aBase = (a.key === 'biology' || a.key === 'profession') ? 0 : 1;
+              const bBase = (b.key === 'biology' || b.key === 'profession') ? 0 : 1;
+              return aBase - bBase;
+            });
+          }
+          const toOpen = orderedClosed.slice(0, curPhase.limit);
           toOpen.forEach(c => {
             bot.stats[c.key].revealed = true;
             evaluateCardStress(state, bot.uid, c.key, bot.stats[c.key].value);
@@ -2009,8 +2051,9 @@ function renderAll() {
       ? ` [Шаг 1/2: Выбор карт (${activePlayer ? activePlayer.name : ''})]`
       : ` [Шаг 2/2: Речь 30с (${activePlayer ? activePlayer.name : ''})]`;
   } else if (isVotePhase) {
-    const tieText = roomData.tieCandidates ? ' ⚠️ ПЕРЕГОЛОСОВАНИЕ МЕЖДУ ЛИДЕРАМИ (60с на защиту!)' : '';
+    const skipWon = roomData.votesRevealed && roomData.freeSkipUsed && Object.values(roomData.votes || {}).includes('SKIP') && aliveList.every(p => !p.exiled || p.exiled);
     stepHint = roomData.votesRevealed ? ' [Итоги вскрыты!]' : ` [Проголосовало: ${votedCount}/${aliveList.length}]${tieText}`;
+
   }
 
   document.getElementById('phaseTitle').textContent = phase.title + stepHint;
@@ -2033,7 +2076,26 @@ function renderAll() {
       </div>
     `;
   }
+    if (isVotePhase && !roomData.votesRevealed && !roomData.tieCandidates && canIVote) {
+      const votesObj = roomData.votes || {};
+      const skipCount = Object.values(votesObj).filter(v => v === 'SKIP').length;
+      const mySkip = votesObj[myId] === 'SKIP';
 
+      if (!roomData.freeSkipUsed) {
+      document.getElementById('phaseDesc').innerHTML += `
+        <div style="margin-top:10px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <button class="vote-btn ${mySkip ? 'my-choice' : ''}" style="max-width:380px; background:${mySkip ? '#2b6cb0' : '#2d3748'}; border-color:#63b3ed;" onclick="castVote('SKIP')">
+            ${mySkip ? '🕊️ Вы выбрали пропуск (отменить)' : '🕊️ Пропустить голосование (остался 1 на игру)'}
+          </button>
+          ${skipCount > 0 ? `<span style="font-size:0.85rem; color:#90cdf4;">За пропуск уже: ${skipCount}</span>` : ''}
+        </div>
+      `;
+    } else {
+      document.getElementById('phaseDesc').innerHTML += `
+        <div style="margin-top:8px; font-size:0.85rem; color:#a0aec0;">🔒 Свободный пропуск голосования уже использован в этой партии.</div>
+      `;
+    }
+  }
 
   document.getElementById('nextPhaseBtn').style.display = host ? '' : 'none';
   document.querySelector('button[onclick="prevPhase()"]').style.display = host ? '' : 'none';
