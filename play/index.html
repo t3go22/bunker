@@ -788,11 +788,11 @@ function resolveBiologyCard(rawText) {
   let cleanText = (rawText || '').trim();
   let bioNote = '';
 
-  // Вырезаем описание способностей в круглых скобках (...) для всплывающей подсказки «!»
-  const noteMatch = cleanText.match(/\(([^)]+)\)/);
+  // Вырезаем описание способностей из последних круглых скобок (...) в конце карточки
+  const noteMatch = cleanText.match(/\(([^()]+)\)\s*$/);
   if (noteMatch) {
     bioNote = noteMatch[1].trim();
-    cleanText = cleanText.replace(/\s*\([^)]+\)/, '').trim();
+    cleanText = cleanText.replace(/\s*\([^()]+\)\s*$/, '').trim();
   }
 
   const lower = cleanText.toLowerCase();
