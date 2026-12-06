@@ -181,9 +181,11 @@
 
     function changePack() {
       const val = document.getElementById('packSelect').value;
-      if (val === 'classic') {
-        workingPack = JSON.parse(JSON.stringify(CLASSIC_PACK));
-      } else if (val === 'custom') {
+        if (val === 'classic') {
+          workingPack = JSON.parse(JSON.stringify(CLASSIC_PACK));
+        } else if (val === 'fantasy') {
+          workingPack = JSON.parse(JSON.stringify(FANTASY_PACK));
+        } else if (val === 'custom') {
         const saved = localStorage.getItem('bunker_custom_pack');
         if (saved) {
           workingPack = JSON.parse(saved);
