@@ -2051,9 +2051,8 @@ function renderAll() {
       ? ` [Шаг 1/2: Выбор карт (${activePlayer ? activePlayer.name : ''})]`
       : ` [Шаг 2/2: Речь 30с (${activePlayer ? activePlayer.name : ''})]`;
   } else if (isVotePhase) {
-    const skipWon = roomData.votesRevealed && roomData.freeSkipUsed && Object.values(roomData.votes || {}).includes('SKIP') && aliveList.every(p => !p.exiled || p.exiled);
+    const tieText = roomData.tieCandidates ? ' ⚠️ ПЕРЕГОЛОСОВАНИЕ МЕЖДУ ЛИДЕРАМИ (60с на защиту!)' : '';
     stepHint = roomData.votesRevealed ? ' [Итоги вскрыты!]' : ` [Проголосовало: ${votedCount}/${aliveList.length}]${tieText}`;
-
   }
 
   document.getElementById('phaseTitle').textContent = phase.title + stepHint;
