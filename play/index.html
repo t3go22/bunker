@@ -1912,63 +1912,73 @@ setInterval(() => {
         const curPhase = PHASES[state.phaseIdx || 0];
         if (!bot || !bot.isBot || bot.exiled || !curPhase || curPhase.limit <= 0) return;
 
-        if ((state.turnStep || 'pick') === 'pick') {
-          const closed = CATEGORIES.filter(c => {
-            if (!bot.stats || !bot.stats[c.key] || bot.stats[c.key].revealed) return false;
-            if (curPhase.onlyFirstTwo && c.key !== 'biology' && c.key !== 'profession') return false;
-            return true;
-          });
-          let orderedClosed = shuffle(closed);
-          if (curPhase.requireBothBase) {
-            orderedClosed.sort((a, b) => {
-              const aBase = (a.key === 'biology' || a.key === 'profession') ? 0 : 1;
-              const bBase = (b.key === 'biology' || b.key === 'profession') ? 0 : 1;
-              return aBase - bBase;
-            });
-          }
-          const toOpen = orderedClosed.slice(0, curPhase.limit);
-          toOpen.forEach(c => {
-            bot.stats[c.key].revealed = true;
-            evaluateCardStress(state, bot.uid, c.key, bot.stats[c.key].value);
-          });
-          bot.openedThisRound = toOpen.length;
+if ((state.turnStep || 'pick') === 'pick') {
+  const closed = CATEGORIES.filter(c => {
+    if (!bot.stats || !bot.stats[c.key] || bot.stats[c.key].revealed) return false;
+    if (curPhase.onlyFirstTwo && c.key !== 'biology' && c.key !== 'profession') return false;
+    return true;
+  });
 
-          // С вероятностью 25% бот применяет свою карту действия
-          if (bot.action && !bot.action.used && Math.random() < 0.25) {
-            const actVal = bot.action.value || '';
-            const actLow = actVal.toLowerCase();
-            const isComplex = /запасной план|на мой выбор|на твой выбор|двух|бунт на корабле|вето/.test(actLow);
-            if (!isComplex) {
-              bot.action.used = true;
-              bot.action.revealed = true;
-              applyActionStress(state, actVal);
-              const aliveTargets = freshList.filter(p => !p.exiled && p.uid !== bot.uid);
-              const rndTarget = aliveTargets.length > 0 ? [aliveTargets[Math.floor(Math.random() * aliveTargets.length)].uid] : [];
-              executeActionEffect(state, bot.uid, actVal, rndTarget);
-            }
-          }
-          }
-          state.turnStep = 'speak';
-          state.timerEnd = Date.now() + 30000;
-          state.isPaused = false;
-          state.pausedRemaining = 30;
-          state.pauseVotes = {};
-        } else {
-          const aliveCount = freshList.filter(p => !p.exiled).length;
-          const doneCount = (state.turnsDoneInRound || 0) + 1;
+  let orderedClosed = shuffle(closed);
 
-         if (doneCount >= aliveCount) {
-            advanceToNextPhase(state);
-          } else {
-            state.turnsDoneInRound = doneCount;
-            state.activeTurnIdx = getNextAliveIdx(freshList, state.activeTurnIdx || 0);
-            state.turnStep = 'pick';
-            state.timerEnd = Date.now() + 60000;
-          }
-          state.isPaused = false;
-          state.pausedRemaining = 60;
-          state.pauseVotes = {};
-        }
+  if (curPhase.requireBothBase) {
+    orderedClosed.sort((a, b) => {
+      const aBase = (a.key === 'biology' || a.key === 'profession') ? 0 : 1;
+      const bBase = (b.key === 'biology' || b.key === 'profession') ? 0 : 1;
+      return aBase - bBase;
+    });
+  }
+
+  const toOpen = orderedClosed.slice(0, curPhase.limit);
+  toOpen.forEach(c => {
+    bot.stats[c.key].revealed = true;
+    evaluateCardStress(state, bot.uid, c.key, bot.stats[c.key].value);
+  });
+
+  bot.openedThisRound = toOpen.length;
+
+  if (bot.action && !bot.action.used && Math.random() < 0.25) {
+    const actVal = bot.action.value || '';
+    const actLow = actVal.toLowerCase();
+    const isComplex = /запасной план|на мой выбор|на твой выбор|двух|бунт на корабле|вето/.test(actLow);
+
+    if (!isComplex) {
+      bot.action.used = true;
+      bot.action.revealed = true;
+      applyActionStress(state, actVal);
+
+      const aliveTargets = freshList.filter(p => !p.exiled && p.uid !== bot.uid);
+      const rndTarget = aliveTargets.length
+        ? [aliveTargets[Math.floor(Math.random() * aliveTargets.length)].uid]
+        : [];
+
+      executeActionEffect(state, bot.uid, actVal, rndTarget);
+    }
+  }
+
+  state.turnStep = 'speak';
+  state.timerEnd = Date.now() + 30000;
+  state.isPaused = false;
+  state.pausedRemaining = 30;
+  state.pauseVotes = {};
+
+} else {
+  const aliveCount = freshList.filter(p => !p.exiled).length;
+  const doneCount = (state.turnsDoneInRound || 0) + 1;
+
+  if (doneCount >= aliveCount) {
+    advanceToNextPhase(state);
+  } else {
+    state.turnsDoneInRound = doneCount;
+    state.activeTurnIdx = getNextAliveIdx(freshList, state.activeTurnIdx || 0);
+    state.turnStep = 'pick';
+    state.timerEnd = Date.now() + 60000;
+  }
+
+  state.isPaused = false;
+  state.pausedRemaining = 60;
+  state.pauseVotes = {};
+}
       }).finally(() => { botActionLock = false; });
     }, 2500);
   }
@@ -1991,10 +2001,10 @@ setInterval(() => {
 
         // Выбираем только живых ботов без иммунитета и входящих в список ничьей (если идёт переголосование)
         const botTargets = freshList.filter(p => {
-          if (p.exiled || !p.isBot || p.immuneThisVote) return false;
+          if (p.exiled || p.immuneThisVote) return false;
           if (state.tieCandidates && !state.tieCandidates.includes(p.uid)) return false;
-          return true;
-        });
+        return true;
+      });
 
         if (pendingBots.length > 0 && botTargets.length > 0) {
           const voter = pendingBots[0];
