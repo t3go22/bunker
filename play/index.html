@@ -803,9 +803,9 @@ function resolveBiologyCard(rawText) {
     age: extractedAge,
     gender,
     isChild: extractedAge <= 14 && !isRobotOrInorganic
-    bioNote: bioInfo.note || '',
   };
 }
+
 // === БУФЕРНАЯ ЗОНА (FIFO) И ПОВЫШЕНИЕ ШАНСА ДЛЯ РЕДКИХ КАРТОЧЕК ===
 const FIFO_STORAGE_KEY = 'bunker_fifo_memory_v1';
 
@@ -975,6 +975,7 @@ if (bioInfo.isChild) {
         age: bioInfo.age,
         gender: bioInfo.gender,
         isChild: bioInfo.isChild,
+        bioNote: bioInfo.note || '',
         trauma: 0,
         stressLog: [],
         stressSources: {},
