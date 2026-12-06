@@ -1010,22 +1010,30 @@ if (/анорекс|дистроф/.test(healthLow) && /полн|толст|кр
         stats.phobia.value = pickCompatible('phobia', /магофоб/);
       }
 
-// Ограничения для детей.
-if (bioInfo.isChild) {
-  if (/120|130|140|150|бодибилдер|гора мышц|тяжеловес/.test(bodyLow)) {
-    stats.bodyType.value = pickCompatible(
-      'bodyType',
-      /120|130|140|150|бодибилдер|гора мышц|тяжеловес/
-    );
-  }
+      // Ограничения для детей.
+      if (bioInfo.isChild) {
+        if (/120|130|140|150|бодибилдер|гора мышц|тяжеловес/.test(bodyLow)) {
+          stats.bodyType.value = pickCompatible(
+            'bodyType',
+            /120|130|140|150|бодибилдер|гора мышц|тяжеловес/
+          );
+        }
 
-  if (/пауэрлифтер|хирург|профессор|генерал|капитан|судья|депутат/.test(profLow)) {
-    stats.profession.value = pickCompatible(
-      'profession',
-      /пауэрлифтер|хирург|профессор|генерал|капитан|судья|депутат/
-    );
-  }
-}
+        if (/пауэрлифтер|хирург|профессор|генерал|капитан|судья|депутат|паладин|инквизитор|ветеран|некромант/.test(profLow)) {
+          stats.profession.value = pickCompatible(
+            'profession',
+            /пауэрлифтер|хирург|профессор|генерал|капитан|судья|депутат|паладин|инквизитор|ветеран|некромант/
+          );
+        }
+
+        if (/в розыске у инквизиции|бросил свой отряд/.test((stats.fact.value || '').toLowerCase())) {
+          stats.fact.value = pickCompatible(
+            'fact',
+            /в розыске у инквизиции|бросил свой отряд/
+          );
+        }
+      }
+
       state.players[p.uid] = {
         ...p,
         order: idx,
