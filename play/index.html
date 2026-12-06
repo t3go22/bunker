@@ -2110,7 +2110,7 @@ function renderAll() {
       </div>
     `;
   }
-    if (isVotePhase && !roomData.votesRevealed && !roomData.tieCandidates && canIVote) {
+    if (isVotePhase && !roomData.votesRevealed && !roomData.tieCandidates && me && !me.exiled) {
       const votesObj = roomData.votes || {};
       const skipCount = Object.values(votesObj).filter(v => v === 'SKIP').length;
       const mySkip = votesObj[myId] === 'SKIP';
