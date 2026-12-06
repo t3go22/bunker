@@ -365,6 +365,10 @@
   }
 
 </style>
+  <script type="module">
+  import * as webllm from "https://esm.run/@mlc-ai/web-llm";
+  window.webllm = webllm;
+</script>
 </head>
 <body>
 
@@ -2138,10 +2142,125 @@ function calculateFinalOutcome() {
       ? '⚠️ ИТОГ: ТЯЖЁЛОЕ ВЫЖИВАНИЕ НА ГРАНИ СРЫВА'
       : '💀 ИТОГ: БУНКЕР НЕ СПРАВИЛСЯ С ЗАДАЧЕЙ';
 
+    window.lastFinalSummary = {
+    catTitle: cat ? cat.title : 'Неизвестная катастрофа',
+    catText: cat ? cat.text : '',
+    chance,
+    verdict,
+    notes: [...notes],
+    survivors: survivors.map(p => ({
+      name: p.name,
+      bio: p.stats && p.stats.biology ? p.stats.biology.value : '',
+      prof: p.stats && p.stats.profession ? p.stats.profession.value : '',
+      health: p.stats && p.stats.health ? p.stats.health.value : '',
+      bag: p.stats && p.stats.heavyBaggage ? p.stats.heavyBaggage.value : '',
+      genetics: p.stats && p.stats.genetics ? p.stats.genetics.value : ''
+    }))
+  };
+
+  const savedStory = roomData && roomData.aiChronicle ? roomData.aiChronicle : '';
+  const aiStoryHtml = savedStory
+    ? `<div style="margin-top:12px; padding:12px; background:rgba(43, 108, 176, 0.16); border:1px solid #4299e1; border-radius:8px; color:#ebf8ff; font-size:0.9rem; line-height:1.55;">
+         <div style="font-weight:bold; color:#90cdf4; margin-bottom:4px;">📜 Летопись финала (ИИ-рассказчик):</div>
+         <div>${savedStory.replace(/\n/g, '<br>')}</div>
+       </div>`
+    : '';
+
+  const hostAiBtnHtml = isHost()
+    ? `<div style="margin-top:12px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+         <button id="btnGenerateAiStory" onclick="generateAiChronicle()" style="padding:8px 14px; background:#553c9a; border:1px solid #805ad5; color:#fff; border-radius:8px; font-weight:600; cursor:pointer; font-size:0.86rem;">
+           ✨ ${savedStory ? 'Перегенерировать летопись ИИ (WebLLM)' : 'Сгенерировать летопись ИИ (локально в браузере)'}
+         </button>
+         <span id="aiStoryStatus" style="font-size:0.82rem; color:#cbd5e0;"></span>
+       </div>`
+    : (!savedStory ? `<div style="margin-top:10px; font-size:0.82rem; color:#a0aec0;">⏳ Хост может сгенерировать художественную летопись финала...</div>` : '');
+
   return `<div style="margin-top:10px; padding:12px; background:rgba(20, 24, 33, 0.92); border:1px solid #4a5568; border-radius:8px; text-align:left;">
     <div style="font-size:1.05rem; font-weight:bold; color:#f6ad55; margin-bottom:6px;">${verdict} (Шанс успеха: ${chance}%)</div>
     <div style="font-size:0.88rem; color:#cbd5e0; line-height:1.5;">${notes.join('<br>')}</div>
+    ${aiStoryHtml}
+    ${hostAiBtnHtml}
   </div>`;
+}
+
+let webllmEngineInstance = null;
+
+async function generateAiChronicle() {
+  if (!isHost() || !window.lastFinalSummary) return;
+
+  const btn = document.getElementById('btnGenerateAiStory');
+  const statusEl = document.getElementById('aiStoryStatus');
+
+  if (!navigator.gpu) {
+    alert('Ваш браузер не поддерживает WebGPU (нужен современный Chrome, Edge или Яндекс Браузер на ПК с включённым аппаратным ускорением).');
+    return;
+  }
+
+  if (!window.webllm) {
+    alert('Модуль WebLLM ещё загружается, подождите 2 секунды и нажмите снова.');
+    return;
+  }
+
+  try {
+    if (btn) btn.disabled = true;
+
+    if (!webllmEngineInstance) {
+      const modelId = "Qwen2.5-1.5B-Instruct-q4f16_1-MLC";
+      if (statusEl) statusEl.textContent = '⏳ Подготовка локальной нейросети...';
+
+      webllmEngineInstance = await window.webllm.CreateMLCEngine(modelId, {
+        initProgressCallback: (report) => {
+          if (statusEl) {
+            statusEl.textContent = `⏳ ${report.text}`;
+          }
+        }
+      });
+    }
+
+    if (statusEl) statusEl.textContent = '✍️ Нейросеть пишет летопись вашей партии...';
+
+    const info = window.lastFinalSummary;
+    const survivorsDesc = info.survivors.map(s =>
+      `- ${s.name}: ${s.bio}, профессия: ${s.prof}, здоровье: ${s.health}, багаж: ${s.bag}, генетика: ${s.genetics}`
+    ).join('\n');
+
+    const prompt = `Ты — мрачный, но атмосферный рассказчик игры «Бункер». Напиши короткий художественный эпилог (ровно 2 небольших абзаца, 5–7 предложений на русском языке) о том, как сложилась судьба выживших в убежище.
+
+Катастрофа: ${info.catTitle}.
+Суть бедствия: ${info.catText}
+Итог расчёта: ${info.verdict} (шанс выживания ${info.chance}%).
+Ключевые факторы:
+${info.notes.join('\n')}
+
+Выжившие в бункере:
+${survivorsDesc}
+
+Правила:
+1. Обязательно упомяни имена выживших, их расы/профессии и как они справились (или не справились) с главными угрозами.
+2. Пиши живым литературным русским языком, без списков, заголовков и англицизмов. Не выдумывай новых персонажей.`;
+
+    const reply = await webllmEngineInstance.chat.completions.create({
+      messages: [
+        { role: "system", content: "Ты талантливый писатель-фантаст, составляющий краткие эпилоги партий в настольную игру Бункер на русском языке." },
+        { role: "user", content: prompt }
+      ],
+      temperature: 0.75,
+      max_tokens: 450
+    });
+
+    const storyText = (reply.choices && reply.choices[0] && reply.choices[0].message && reply.choices[0].message.content || '').trim();
+
+    if (storyText) {
+      await mutateState(state => {
+        state.aiChronicle = storyText;
+      });
+    }
+  } catch (err) {
+    console.error('Ошибка WebLLM:', err);
+    if (statusEl) statusEl.textContent = '❌ Ошибка генерации: ' + err.message;
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 }
 const BOT_NAMES = [
   'Бот-Инквизитор', 'Бот-Хикки', 'Бот-Фурри', 'Бот-Скуф',
