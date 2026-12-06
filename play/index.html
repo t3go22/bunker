@@ -1980,21 +1980,21 @@ function calculateFinalOutcome() {
 
    const needsRepro = cat && (cat.needReproduction === true || /требуется продолжение рода|продолжение рода/i.test(cat.text || ''));
   if (needsRepro) {
-    const normSp = (sp === 'elf' || sp === 'half_elf') ? 'human' : sp;
     const speciesPairs = {}; // { human: { M: 0, F: 0 }, beastkin: { M: 0, F: 0 } }
     let hasPotentialChildPair = false;
-
+    
     survivors.forEach(p => {
       const sp = getSpecies(p);
       if (sp === 'sterile' || sp === 'unknown') return;
-      speciesPairs[sp] = speciesPairs[sp] || { M: 0, F: 0, kidsM: 0, kidsF: 0 };
+      const normSp = (sp === 'elf' || sp === 'half_elf') ? 'human' : sp;
+      speciesPairs[normSp] = speciesPairs[normSp] || { M: 0, F: 0, kidsM: 0, kidsF: 0 };
 
       if (p.age >= 16 && p.age <= 55) {
-        if (p.gender === 'M') speciesPairs[sp].M++;
-        if (p.gender === 'F') speciesPairs[sp].F++;
+        if (p.gender === 'M') speciesPairs[normSp].M++;
+        if (p.gender === 'F') speciesPairs[normSp].F++;
       } else if (p.age < 16) {
-        if (p.gender === 'M') speciesPairs[sp].kidsM++;
-        if (p.gender === 'F') speciesPairs[sp].kidsF++;
+        if (p.gender === 'M') speciesPairs[normSp].kidsM++;
+        if (p.gender === 'F') speciesPairs[normSp].kidsF++;
       }
     });
 
@@ -2130,11 +2130,13 @@ function calculateFinalOutcome() {
       notes.push('⚠️ Тяжёлые вылазки: выходить наружу приходится обычным жителям без боевого опыта (-15%)');
     }
   }
-  chance = Math.max(5, Math.min(99, chance));
+    chance = Math.max(5, Math.min(99, chance));
+
+  const verdict = chance >= 65
     ? '🏆 ИТОГ: УСПЕШНОЕ ВЫЖИВАНИЕ И ВОЗРОЖДЕНИЕ!'
     : chance >= 40
       ? '⚠️ ИТОГ: ТЯЖЁЛОЕ ВЫЖИВАНИЕ НА ГРАНИ СРЫВА'
-      : '☠️ ИТОГ: БУНКЕР НЕ СПРАВИЛСЯ С ЗАДАЧЕЙ';
+      : '💀 ИТОГ: БУНКЕР НЕ СПРАВИЛСЯ С ЗАДАЧЕЙ';
 
   return `<div style="margin-top:10px; padding:12px; background:rgba(20, 24, 33, 0.92); border:1px solid #4a5568; border-radius:8px; text-align:left;">
     <div style="font-size:1.05rem; font-weight:bold; color:#f6ad55; margin-bottom:6px;">${verdict} (Шанс успеха: ${chance}%)</div>
