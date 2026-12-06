@@ -896,27 +896,52 @@ function hostStartNewGame() {
         return pool[Math.floor(Math.random() * pool.length)];
       };
 
-      const healthLow = (stats.health.value || '').toLowerCase();
-      const bodyLow = (stats.body.value || '').toLowerCase();
-      const profLow = (stats.profession.value || '').toLowerCase();
+const healthLow = (stats.health.value || '').toLowerCase();
+const bodyLow = (stats.bodyType.value || '').toLowerCase();
+const profLow = (stats.profession.value || '').toLowerCase();
 
-      // 1. Ожирение в Здоровье <-> Дрыщ / Худой / Качок в Телосложении
-      if (/ожирен/.test(healthLow) && /дрыщ|худ|дистроф|скелет|атлет|качок|стройн/.test(bodyLow)) {
-        stats.body.value = pickCompatible('body', /дрыщ|худ|дистроф|скелет|атлет|качок|стройн/);
-      }
-      if (/анорекс|дистроф/.test(healthLow) && /полн|толст|крупн|130|140|150|качок|тяжел/.test(bodyLow)) {
-        stats.body.value = pickCompatible('body', /полн|толст|крупн|130|140|150|качок|тяжел/);
-      }
+const pickCompatible = (deckKey, forbidRegex) => {
+  const deck = PACK[deckKey]?.length
+    ? PACK[deckKey]
+    : DEFAULT_PACK[deckKey] || ['Нормальное'];
 
-      // 2. Ограничения для Детей (<= 14 лет): убираем вес 120+ кг и взрослые силовые/учёные профессии
-      if (bioInfo.isChild) {
-        if (/120|130|140|150|бодибилдер|гора мышц|тяжеловес/.test((stats.body.value || '').toLowerCase())) {
-          stats.body.value = pickCompatible('body', /120|130|140|150|бодибилдер|гора мышц|тяжеловес/);
-        }
-        if (/пауэрлифтер|хирург|профессор|генерал|капитан|судья|депутат/.test(profLow)) {
-          stats.profession.value = pickCompatible('profession', /пауэрлифтер|хирург|профессор|генерал|капитан|судья|депутат/);
-        }
-      }
+  const valid = deck.filter(item => !forbidRegex.test(item.toLowerCase()));
+  const pool = valid.length > 0 ? valid : deck;
+  return pool[Math.floor(Math.random() * pool.length)];
+};
+
+// Ожирение в здоровье не сочетается с худым телосложением.
+if (/ожирен/.test(healthLow) && /дрыщ|худ|дистроф|скелет|атлет|качок|стройн/.test(bodyLow)) {
+  stats.bodyType.value = pickCompatible(
+    'bodyType',
+    /дрыщ|худ|дистроф|скелет|атлет|качок|стройн/
+  );
+}
+
+// Анорексия/дистрофия не сочетается с тяжёлым телосложением.
+if (/анорекс|дистроф/.test(healthLow) && /полн|толст|крупн|130|140|150|качок|тяжел/.test(bodyLow)) {
+  stats.bodyType.value = pickCompatible(
+    'bodyType',
+    /полн|толст|крупн|130|140|150|качок|тяжел/
+  );
+}
+
+// Ограничения для детей.
+if (bioInfo.isChild) {
+  if (/120|130|140|150|бодибилдер|гора мышц|тяжеловес/.test(bodyLow)) {
+    stats.bodyType.value = pickCompatible(
+      'bodyType',
+      /120|130|140|150|бодибилдер|гора мышц|тяжеловес/
+    );
+  }
+
+  if (/пауэрлифтер|хирург|профессор|генерал|капитан|судья|депутат/.test(profLow)) {
+    stats.profession.value = pickCompatible(
+      'profession',
+      /пауэрлифтер|хирург|профессор|генерал|капитан|судья|депутат/
+    );
+  }
+}
       state.players[p.uid] = {
         ...p,
         order: idx,
