@@ -86,7 +86,7 @@
   }
   .bunker-reroll:hover { color: #fff; background: #2d3748; border-radius: 4px; }
 
-     .players-grid {
+   .players-grid {
     max-width: 1400px; margin: 0 auto;
     display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 16px;
   }
@@ -99,10 +99,6 @@
   .player-card.active-turn {
     border-color: #f6ad55;
     box-shadow: 0 0 12px rgba(246, 173, 85, 0.25);
-  }
-  @media (max-width: 1150px) {
-    .player-card { grid-template-columns: 1fr; }
-    .player-stats-wrap { grid-template-columns: repeat(2, 1fr); }
   }
   
   .player-header {
@@ -1866,12 +1862,13 @@ function fillWithBots() {
       const name = BOT_NAMES[(list.length + i) % BOT_NAMES.length];
       state.players[botId] = {
         uid: botId,
-        name: `🤖 ${name}`,
+        name: botName,
         isBot: true,
-        joinedAt: Date.now() + i + 1,
+        joinedAt: Date.now() + i,
+        order: existingCount + i,
         exiled: false
       };
-    }
+     }
   });
 }
 
@@ -1881,6 +1878,7 @@ function removeAllBots() {
     Object.keys(state.players || {}).forEach(uid => {
       if (state.players[uid].isBot || uid.startsWith('bot_')) {
         delete state.players[uid];
+        getSortedPlayers(state).forEach((pl, idx) => { pl.order = idx; });
       }
     });
   });
@@ -1942,17 +1940,18 @@ setInterval(() => {
 
           // С вероятностью 25% бот применяет свою карту действия
           if (bot.action && !bot.action.used && Math.random() < 0.25) {
-            bot.action.used = true;
-            bot.action.revealed = true;
-            const actText = (bot.action.value || '').toLowerCase();
-            applyActionStress(state, bot.action.value); {
-              addStressToPlayers(state, {
-                childAmount: 1.5,
-                paranoidAmount: 1.0,
-                reason: 'Жестокая/радикальная карта действия'
-            });
-}
-
+            const actVal = bot.action.value || '';
+            const actLow = actVal.toLowerCase();
+            const isComplex = /запасной план|на мой выбор|на твой выбор|двух|бунт на корабле|вето/.test(actLow);
+            if (!isComplex) {
+              bot.action.used = true;
+              bot.action.revealed = true;
+              applyActionStress(state, actVal);
+              const aliveTargets = freshList.filter(p => !p.exiled && p.uid !== bot.uid);
+              const rndTarget = aliveTargets.length > 0 ? [aliveTargets[Math.floor(Math.random() * aliveTargets.length)].uid] : [];
+              executeActionEffect(state, bot.uid, actVal, rndTarget);
+            }
+          }
             executeActionEffect(state, bot.uid, bot.action.value, null);
           }
 
@@ -2046,6 +2045,8 @@ function getCardTooltip(key, text) {
 
 function renderAll() {
   if (!roomData) return;
+  if (!roomData.players) roomData.players = {};
+  if (!roomData.votes) roomData.votes = {};
   const host = isHost();
   document.querySelectorAll('.host-only').forEach(el => el.style.display = host ? '' : 'none');
 
