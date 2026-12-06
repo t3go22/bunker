@@ -1143,7 +1143,18 @@ function detectStatKey(lower) {
   if (lower.includes('багаж')) return 'heavyBaggage';
   return null;
 }
-
+function applyActionStress(state, actionText) {
+  if (!actionText) return;
+  const lower = actionText.toLowerCase();
+  const isRadical = /забери|конфискац|уничтож|поменя|обменя|молчать|тихий час|карантин|украд|краж|крыса в бункере|бунт на корабле|шмон|варп|мутац|зараз|пыток|убий/.test(lower);
+  if (isRadical) {
+    addStressToPlayers(state, {
+      childAmount: 1.5,
+      paranoidAmount: 1.0,
+      reason: 'Жестокая/радикальная карта действия'
+    });
+  }
+}
 function executeActionEffect(state, ownerUid, actionText, targetUids = []) {
   if (!actionText) return;
   const targets = Array.isArray(targetUids) ? targetUids : (targetUids ? [targetUids] : []);
@@ -1167,7 +1178,10 @@ function executeActionEffect(state, ownerUid, actionText, targetUids = []) {
           ? '✨ Отсутствует (страх снят картой действия)'
           : '✨ Полностью здоров (исцелено картой действия)';
         person.stats[statKey].revealed = true;
-        person.trauma = 0; person.stressLog.push('Обнимашки сняли весь стресс!');
+        person.trauma = 0;
+        person.stressSources = {};
+        person.stressLog = person.stressLog || [];
+        person.stressLog.push('Обнимашки сняли весь стресс и страхи!');
       }
     });
     return;
@@ -1218,13 +1232,20 @@ function executeActionEffect(state, ownerUid, actionText, targetUids = []) {
         recipient.gender = bioInfo.gender;
         recipient.isChild = bioInfo.isChild;
 
+        // Снимаем с других игроков старый страх, если источник перебросил пугающую Биологию
+        relieveStressFromSource(state, recipient.uid, recipient.name);
+
+        // Если сам игрок перестал быть ребёнком (и не параноик/аллергик) — обнуляем его собственный стресс
         if (!bioInfo.isChild && !isParanoid(recipient) && !hasFurAllergy(recipient)) {
           recipient.trauma = 0;
           recipient.stressLog = [];
           recipient.stressSources = {};
         }
+        // Сразу проверяем, не оказалась ли новая Биология пугающей или зверолюдом
+        evaluateCardStress(state, recipient.uid, 'biology', bioInfo.text);
       } else {
         recipient.stats[statKey].value = pickedRaw;
+        evaluateCardStress(state, recipient.uid, statKey, pickedRaw);
       }
       recipient.stats[statKey].revealed = true;
     }
@@ -1246,17 +1267,27 @@ function executeActionEffect(state, ownerUid, actionText, targetUids = []) {
       return;
     }
   }
-    // 4.8 Кража багажа у живого соседа сверху/слева («Крыса в бункере»)
-  if (/крыса в бункере|соседа сверху|игрока сверху|соседа выше|игрока выше|соседа слева|игрока слева/.test(lower) && owner && statKey) {
+   // 4.8 Кража багажа/рюкзака у живого соседа сверху/слева («Крыса в бункере»)
+  if (/крыса в бункере|соседа сверху|игрока сверху|соседа выше|игрока выше|соседа слева|игрока слева/.test(lower) && owner) {
     const aliveList = list.filter(pl => !pl.exiled);
     const myPos = aliveList.findIndex(pl => pl.uid === ownerUid);
     if (aliveList.length > 1 && myPos !== -1) {
       const topNeighbor = aliveList[(myPos - 1 + aliveList.length) % aliveList.length];
-      if (topNeighbor && topNeighbor.stats && topNeighbor.stats[statKey]) {
-        owner.stats[statKey].value = topNeighbor.stats[statKey].value;
-        owner.stats[statKey].revealed = true;
-        topNeighbor.stats[statKey].value = '❌ Украдено «Крысой в бункере»';
-        topNeighbor.stats[statKey].revealed = true;
+      if (topNeighbor && topNeighbor.stats) {
+        let stealKey = statKey || 'heavyBaggage';
+        // Если крадётся багаж, но Крупный багаж у цели пуст — забираем Рюкзак
+        if (stealKey === 'heavyBaggage' && topNeighbor.stats.heavyBaggage) {
+          const valLow = (topNeighbor.stats.heavyBaggage.value || '').toLowerCase();
+          if (/пусто|отсутствует|нет багажа|изъято|украдено/.test(valLow) && topNeighbor.stats.backpack) {
+            stealKey = 'backpack';
+          }
+        }
+        if (owner.stats[stealKey] && topNeighbor.stats[stealKey]) {
+          owner.stats[stealKey].value = topNeighbor.stats[stealKey].value;
+          owner.stats[stealKey].revealed = true;
+          topNeighbor.stats[stealKey].value = '❌ Украдено «Крысой в бункере»';
+          topNeighbor.stats[stealKey].revealed = true;
+        }
       }
     }
     return;
@@ -1326,7 +1357,7 @@ function toggleActionUsed(event, uid) {
     pl.action.used = true;
     pl.action.revealed = true;
     const isRadicalAction = /забери|конфискац|уничтож|поменя|обменя|молчать|тихий час|карантин|украд|краж/.test(lower);
-    if (isRadicalAction) {
+    applyActionStress(state, text) {
       addStressToPlayers(state, { childAmount: 1.5, paranoidAmount: 1.0, reason: 'Жестокая/радикальная карта действия' });
     }
     executeActionEffect(state, uid, text, []);
@@ -1370,7 +1401,7 @@ function confirmActionTarget(targetUid) {
     pl.action.used = true;
     pl.action.revealed = true;
     const isRadicalAction = /забери|конфискац|уничтож|поменя|обменя|молчать|тихий час|карантин|украд|краж|бунт на корабле/.test(lower);
-    if (isRadicalAction) {
+    applyActionStress(state, actionText) {
       addStressToPlayers(state, { childAmount: 1.5, paranoidAmount: 1.0, reason: 'Жестокая/радикальная карта действия' });
     }
     executeActionEffect(state, ownerUid, actionText, nextTargets);
@@ -1914,7 +1945,7 @@ setInterval(() => {
             bot.action.used = true;
             bot.action.revealed = true;
             const actText = (bot.action.value || '').toLowerCase();
-            if (/забери|конфискац|уничтож|поменяйся|обменяйся|молчать|тихий час|карантин|украд|краж/.test(actText)) {
+            applyActionStress(state, bot.action.value); {
               addStressToPlayers(state, {
                 childAmount: 1.5,
                 paranoidAmount: 1.0,
