@@ -325,6 +325,44 @@
     text-align: left;
   }
   .has-tip:hover::after { opacity: 1; }
+  .bio-tip-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: auto;
+    cursor: help;
+    font-size: 0.85rem;
+    line-height: 1;
+    padding: 2px 5px;
+    border-radius: 6px;
+    background: rgba(246, 173, 85, 0.15);
+    border: 1px solid rgba(246, 173, 85, 0.4);
+  }
+  .bio-tip-popup {
+    display: none;
+    position: absolute;
+    bottom: calc(100% + 8px);
+    right: 0;
+    width: 240px;
+    padding: 10px 12px;
+    background: #171c26;
+    border: 1px solid #4a5568;
+    border-radius: 8px;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.85);
+    color: #edf2f7;
+    font-size: 0.8rem;
+    font-weight: 400;
+    text-transform: none;
+    letter-spacing: normal;
+    line-height: 1.4;
+    white-space: normal;
+    z-index: 9999;
+    pointer-events: none;
+  }
+  .bio-tip-wrap:hover .bio-tip-popup {
+    display: block;
+  }
 
 </style>
 </head>
@@ -2423,7 +2461,7 @@ function renderAll() {
         const displayVal = canSee ? st.value : '🔒 Скрыто игроком';
         const statusIcon = st.revealed ? '✅' : isSelected ? '✨ ВЫБРАНО' : canForceOpen ? '👁️ ВСКРЫТЬ' : '';
         const bioInfoBadge = (c.key === 'biology' && canSee && p.bioNote)
-          ? `<span class="trauma-info-icon" style="cursor:help; font-size:0.85rem; margin-left:auto;" title="${p.bioNote.replace(/"/g, '&quot;')}">❗<span class="trauma-tooltip" style="min-width:220px; white-space:normal; line-height:1.35;">🧬 <b>Особенность расы:</b><br>${p.bioNote}</span></span>`
+          ? `<span class="bio-tip-wrap" onclick="event.stopPropagation()">❗<span class="bio-tip-popup"><b style="color:#f6ad55;">🧬 Особенность расы:</b><br>${p.bioNote}</span></span>`
           : '';
 
         statsHtml += `
