@@ -746,30 +746,64 @@ function formatAgeWord(n) {
 }
 
 function resolveBiologyCard(rawText) {
-  let extractedAge = 25;
-  const resolvedText = (rawText || '').replace(/\{age:(\d+)-(\d+)\}/g, (_, minStr, maxStr) => {
-    const min = parseInt(minStr, 10);
-    const max = parseInt(maxStr, 10);
-    extractedAge = Math.floor(Math.random() * (max - min + 1)) + min;
-    return formatAgeWord(extractedAge);
-  });
+  let cleanText = (rawText || '').trim();
+  let bioNote = '';
 
-  const lower = resolvedText.toLowerCase();
-  let gender = 'none';
-  if (/женщина|девушка|девочка|бабушка|лиса|волчица|отрыжка/.test(lower)) {
-    gender = 'F';
-  } else if (/мужчина|парень|мальчик|дедушка|лис|волк|медведь|скуф|гигачад|хикки/.test(lower)) {
-    gender = 'M';
+  // Вырезаем описание способностей в круглых скобках (...) для всплывающей подсказки «!»
+  const noteMatch = cleanText.match(/\(([^)]+)\)/);
+  if (noteMatch) {
+    bioNote = noteMatch[1].trim();
+    cleanText = cleanText.replace(/\s*\([^)]+\)/, '').trim();
   }
 
-   const isRobotOrInorganic = /киборг|андроид|сервитор|робот/.test(lower);
-   return {
-     text: resolvedText,
-     age: extractedAge,
-     gender,
-     isChild: extractedAge <= 14 && !isRobotOrInorganic
-  };
+  const lower = cleanText.toLowerCase();
+  let gender = 'M';
+  if (/женщина|девушка|девочка|бабушка|эльфийка|орчиха|отрыжка/.test(lower)) {
+    gender = 'F';
+  }
 
+  // Проверяем заданный в квадратных скобках диапазон возраста [мин-макс]
+  let extractedAge = null;
+  const rangeMatch = cleanText.match(/\[(\d+)\s*[-–]\s*(\d+)\]/);
+  if (rangeMatch) {
+    const minAge = parseInt(rangeMatch[1], 10);
+    const maxAge = parseInt(rangeMatch[2], 10);
+    extractedAge = Math.floor(Math.random() * (maxAge - minAge + 1)) + minAge;
+    cleanText = cleanText.replace(/\s*\[\d+\s*[-–]\s*\d+\]/, '').trim();
+  } else {
+    const ageMatch = cleanText.match(/(\d+)\s*(?:год|года|лет)/i);
+    if (ageMatch) {
+      extractedAge = parseInt(ageMatch[1], 10);
+    } else if (/мальчик|девочка/.test(lower)) {
+      extractedAge = Math.floor(Math.random() * 8) + 6;
+    } else if (/парень|девушка/.test(lower)) {
+      extractedAge = Math.floor(Math.random() * 9) + 17;
+    } else if (/дедушка|бабушка|пожилой/.test(lower)) {
+      extractedAge = Math.floor(Math.random() * 21) + 60;
+    } else {
+      extractedAge = Math.floor(Math.random() * 34) + 22;
+    }
+  }
+
+  const ageWord = (extractedAge % 10 === 1 && extractedAge % 100 !== 11)
+    ? 'год'
+    : ([2, 3, 4].includes(extractedAge % 10) && ![12, 13, 14].includes(extractedAge % 100))
+      ? 'года'
+      : 'лет';
+
+  const resolvedText = /\d+\s*(?:год|года|лет)/i.test(cleanText)
+    ? cleanText
+    : `${cleanText}, ${extractedAge} ${ageWord}`;
+
+  const isRobotOrInorganic = /киборг|андроид|сервитор|робот/.test(lower);
+  return {
+    text: resolvedText,
+    note: bioNote,
+    age: extractedAge,
+    gender,
+    isChild: extractedAge <= 14 && !isRobotOrInorganic
+    bioNote: bioInfo.note || '',
+  };
 }
 // === БУФЕРНАЯ ЗОНА (FIFO) И ПОВЫШЕНИЕ ШАНСА ДЛЯ РЕДКИХ КАРТОЧЕК ===
 const FIFO_STORAGE_KEY = 'bunker_fifo_memory_v1';
@@ -2386,10 +2420,16 @@ function renderAll() {
 
         const displayVal = canSee ? st.value : '🔒 Скрыто игроком';
         const statusIcon = st.revealed ? '✅' : isSelected ? '✨ ВЫБРАНО' : canForceOpen ? '👁️ ВСКРЫТЬ' : '';
+        const bioInfoBadge = (c.key === 'biology' && canSee && p.bioNote)
+          ? `<span class="trauma-info-icon" style="cursor:help; font-size:0.85rem; margin-left:auto;" title="${p.bioNote.replace(/"/g, '&quot;')}">❗<span class="trauma-tooltip" style="min-width:220px; white-space:normal; line-height:1.35;">🧬 <b>Особенность расы:</b><br>${p.bioNote}</span></span>`
+          : '';
 
         statsHtml += `
           <div class="${classes.join(' ')}" style="${forceStyle}" onclick="${clickHandler}">
-            <div class="stat-label"><span>${c.label} ${statusIcon}</span></div>
+            <div class="stat-label" style="display:flex; align-items:center; width:100%;">
+              <span>${c.label} ${statusIcon}</span>
+              ${bioInfoBadge}
+            </div>
             <div class="stat-value">${displayVal}</div>
           </div>
         `;
