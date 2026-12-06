@@ -494,7 +494,8 @@ const CATEGORIES = [
   { key: 'backpack', label: '🎒 Рюкзак' },
   { key: 'hobby', label: '🎨 Хобби' },
   { key: 'phobia', label: '😱 Фобия' },
-  { key: 'fact', label: '📜 Факт' }
+  { key: 'fact', label: '📜 Факт' },
+  { key: 'genetics', label: '🧬 Склонность' }
 ];
 
 const BUNKER_TYPES = [
@@ -1941,7 +1942,46 @@ function calculateFinalOutcome() {
       notes.push('🤧 Тяжёлая аллергия на шерсть зверолюда в закрытой вентиляции бункера (-15%)');
     }
   }
+    // 4. Прогноз здоровья и Склонности (генетика на длинной дистанции)
+  const isLongScenario = needsRepro || /30 лет|35 лет|40 лет|45 лет|50 лет|52 года|десятки лет|полвека/i.test((cat && cat.text) || '');
 
+  survivors.forEach(p => {
+    const gen = (p.stats && p.stats.genetics && p.stats.genetics.value || '').toLowerCase();
+    if (!gen) return;
+
+    // Положительная генетика работает в долгих сценариях
+    if (/железный иммунитет|замедленное старение|высокая адаптивность/.test(gen) && isLongScenario) {
+      chance += 10;
+      notes.push(`🧬 ${p.name}: сильная генетика помогла сохранить здоровье на длинной дистанции (+10%)`);
+    }
+    // Негативные склонности «выстреливают», если сценарий долгий (или персонаж уже пожилой > 50 лет)
+    if (isLongScenario || p.age >= 50) {
+      if (/аппетит|метаболизм|набора веса/.test(gen)) {
+        if (hasDoctor) {
+          chance -= 3;
+          notes.push(`⚖️ ${p.name}: склонность к набору веса в долгом сценарии, но медик контролирует рацион (-3%)`);
+        } else {
+          chance -= 10;
+          notes.push(`⚖️ ${p.name}: склонность к аппетиту привела к ожирению и проблемам с сердцем за долгие годы (-10%)`);
+        }
+      } else if (/хрупкости костей|суставов|зрения|гипертонии|утомляемости/.test(gen)) {
+        if (hasDoctor) {
+          chance -= 3;
+          notes.push(`🩺 ${p.name}: возрастное обострение генетики купировано медиком (-3%)`);
+        } else {
+          chance -= 10;
+          notes.push(`🩺 ${p.name}: за долгие годы проявилась наследственная склонность (${p.stats.genetics.value.slice(0, 32)}) (-10%)`);
+        }
+      } else if (/меланхолии/.test(gen)) {
+        if (hasPsych) {
+          notes.push(`🧘 ${p.name}: наставник помог справиться с многолетней хандрой (0%)`);
+        } else {
+          chance -= 8;
+          notes.push(`🌧️ ${p.name}: многолетняя изоляция обострила склонность к меланхолии (-8%)`);
+        }
+      }
+    }
+  });
   chance = Math.max(5, Math.min(99, chance));
   const verdict = chance >= 65
     ? '🏆 ИТОГ: УСПЕШНОЕ ВЫЖИВАНИЕ И ВОЗРОЖДЕНИЕ!'
