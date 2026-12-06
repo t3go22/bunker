@@ -1352,13 +1352,11 @@ function toggleActionUsed(event, uid) {
     if (!pl || !pl.action || pl.action.used) return;
     pl.action.used = true;
     pl.action.revealed = true;
-    const isRadicalAction = /забери|конфискац|уничтож|поменя|обменя|молчать|тихий час|карантин|украд|краж/.test(lower);
-    applyActionStress(state, text) {
-      addStressToPlayers(state, { childAmount: 1.5, paranoidAmount: 1.0, reason: 'Жестокая/радикальная карта действия' });
-    }
+    applyActionStress(state, text);
     executeActionEffect(state, uid, text, []);
   });
 }
+
 
 function confirmActionTarget(targetUid) {
   if (!pendingActionTarget) return;
@@ -1389,21 +1387,16 @@ function confirmActionTarget(targetUid) {
       return;
     }
   }
-
   pendingActionTarget = null;
   mutateState(state => {
     const pl = state.players[ownerUid];
     if (!pl || !pl.action || pl.action.used) return;
     pl.action.used = true;
     pl.action.revealed = true;
-    const isRadicalAction = /забери|конфискац|уничтож|поменя|обменя|молчать|тихий час|карантин|украд|краж|бунт на корабле/.test(lower);
-    applyActionStress(state, actionText) {
-      addStressToPlayers(state, { childAmount: 1.5, paranoidAmount: 1.0, reason: 'Жестокая/радикальная карта действия' });
-    }
+    applyActionStress(state, actionText);
     executeActionEffect(state, ownerUid, actionText, nextTargets);
   });
 }
-
 function confirmTargetStat(targetUid, statKey) {
   if (!pendingActionTarget || pendingActionTarget.pickingStatFor !== targetUid) return;
   const { ownerUid } = pendingActionTarget;
@@ -1852,23 +1845,25 @@ const BOT_NAMES = [
 
 function fillWithBots() {
   if (!isHost() || !roomData) return;
+
   mutateState(state => {
     const list = getSortedPlayers(state);
-    const needed = 8 - list.length;
-    if (needed <= 0) return alert('В комнате уже 8 или более игроков!');
+    const existingCount = list.length;
+    const needed = 8 - existingCount;
+    if (needed <= 0) return;
 
     for (let i = 0; i < needed; i++) {
       const botId = 'bot_' + Math.random().toString(36).substring(2, 8);
-      const name = BOT_NAMES[(list.length + i) % BOT_NAMES.length];
+      const name = BOT_NAMES[(existingCount + i) % BOT_NAMES.length];
       state.players[botId] = {
         uid: botId,
-        name: botName,
+        name: `🤖 ${name}`,
         isBot: true,
         joinedAt: Date.now() + i,
         order: existingCount + i,
         exiled: false
       };
-     }
+    }
   });
 }
 
@@ -1952,9 +1947,7 @@ setInterval(() => {
               executeActionEffect(state, bot.uid, actVal, rndTarget);
             }
           }
-            executeActionEffect(state, bot.uid, bot.action.value, null);
           }
-
           state.turnStep = 'speak';
           state.timerEnd = Date.now() + 30000;
           state.isPaused = false;
