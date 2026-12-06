@@ -770,7 +770,90 @@ function resolveBiologyCard(rawText) {
   };
 
 }
-  
+// === БУФЕРНАЯ ЗОНА (FIFO) И ПОВЫШЕНИЕ ШАНСА ДЛЯ РЕДКИХ КАРТОЧЕК ===
+const FIFO_STORAGE_KEY = 'bunker_fifo_memory_v1';
+
+function getFifoMemory() {
+  try {
+    return JSON.parse(localStorage.getItem(FIFO_STORAGE_KEY) || '{}');
+  } catch (e) {
+    return {};
+  }
+}
+
+function saveFifoMemory(mem) {
+  try {
+    localStorage.setItem(FIFO_STORAGE_KEY, JSON.stringify(mem));
+  } catch (e) {}
+}
+
+// Выбирает нужное количество карт из колоды с учётом буфера FIFO и накопленного веса
+function drawWeightedCardsWithFifo(deckKey, rawDeck, count) {
+  const deck = Array.isArray(rawDeck) && rawDeck.length > 0 ? [...rawDeck] : ['Не указано'];
+  const mem = getFifoMemory();
+  if (!mem[deckKey]) {
+    mem[deckKey] = { queue: [], missCounts: {} };
+  }
+
+  const stateData = mem[deckKey];
+  // Размер буфера FIFO: держим в «карантине» до 60% колоды (но оставляем запас для текущей раздачи)
+  const maxBufferSize = Math.max(0, Math.min(Math.floor(deck.length * 0.6), deck.length - count));
+
+  const picked = [];
+  const available = [...deck];
+
+  for (let i = 0; i < count; i++) {
+    // Если уникальные карты в текущей раздаче кончились — пополняем пул заново
+    if (available.length === 0) {
+      available.push(...deck);
+    }
+
+    // Считаем вес для каждой доступной карты
+    const weights = available.map(card => {
+      const inBuffer = stateData.queue.includes(card);
+      const misses = stateData.missCounts[card] || 0;
+      if (inBuffer) return 1; // Минимальный шанс, если карта недавно была в буфере FIFO
+      return 3 + Math.min(misses * 2, 12); // Чем дольше не выпадала, тем выше вес (до 15)
+    });
+
+    const totalWeight = weights.reduce((sum, w) => sum + w, 0);
+    let rnd = Math.random() * totalWeight;
+    let chosenIdx = 0;
+
+    for (let j = 0; j < available.length; j++) {
+      rnd -= weights[j];
+      if (rnd <= 0) {
+        chosenIdx = j;
+        break;
+      }
+    }
+
+    const chosenCard = available.splice(chosenIdx, 1)[0];
+    picked.push(chosenCard);
+  }
+
+  // Обновляем счётчики простоя и очередь FIFO после раздачи
+  deck.forEach(card => {
+    if (picked.includes(card)) {
+      stateData.missCounts[card] = 0;
+      // Если карта уже была в буфере — убираем со старой позиции, чтобы поставить в конец (свежая)
+      const oldIdx = stateData.queue.indexOf(card);
+      if (oldIdx !== -1) stateData.queue.splice(oldIdx, 1);
+      stateData.queue.push(card);
+    } else {
+      stateData.missCounts[card] = (stateData.missCounts[card] || 0) + 1;
+    }
+  });
+
+  // Принцип FIFO: выталкиваем самые старые карты из начала очереди, если буфер переполнен
+  while (stateData.queue.length > maxBufferSize) {
+    stateData.queue.shift();
+  }
+
+  saveFifoMemory(mem);
+  return picked;
+}
+
 function hostStartNewGame() {
   if (!isHost()) return;
   pendingPicks = [];
@@ -790,10 +873,11 @@ function hostStartNewGame() {
     const decks = {};
     CATEGORIES.forEach(c => {
       const source = (PACK[c.key] && PACK[c.key].length) ? PACK[c.key] : DEFAULT_PACK[c.key];
-      decks[c.key] = shuffle(source);
+      decks[c.key] = drawWeightedCardsWithFifo(c.key, source, playersList.length);
     });
     const actionSource = (PACK.actions && PACK.actions.length) ? PACK.actions : DEFAULT_PACK.actions;
-    const actionDeck = shuffle(actionSource);
+    const actionDeck = drawWeightedCardsWithFifo('action', actionSource, playersList.length);
+
 
     playersList.forEach((p, idx) => {
       const stats = {};
@@ -803,7 +887,35 @@ function hostStartNewGame() {
         const val = c.key === 'biology' ? bioInfo.text : decks[c.key][idx % decks[c.key].length];
         stats[c.key] = { value: val, revealed: false };
       });
+            // Авто-баланс взаимоисключающих характеристик при раздаче
+      const pickCompatible = (deckKey, forbidRegex) => {
+        const deck = (typeof PACK !== 'undefined' && PACK[deckKey] && PACK[deckKey].length) ? PACK[deckKey] : ['Нормальное'];
+        const valid = deck.filter(item => !forbidRegex.test(item.toLowerCase()));
+        const pool = valid.length > 0 ? valid : deck;
+        return pool[Math.floor(Math.random() * pool.length)];
+      };
 
+      const healthLow = (stats.health.value || '').toLowerCase();
+      const bodyLow = (stats.body.value || '').toLowerCase();
+      const profLow = (stats.profession.value || '').toLowerCase();
+
+      // 1. Ожирение в Здоровье <-> Дрыщ / Худой / Качок в Телосложении
+      if (/ожирен/.test(healthLow) && /дрыщ|худ|дистроф|скелет|атлет|качок|стройн/.test(bodyLow)) {
+        stats.body.value = pickCompatible('body', /дрыщ|худ|дистроф|скелет|атлет|качок|стройн/);
+      }
+      if (/анорекс|дистроф/.test(healthLow) && /полн|толст|крупн|130|140|150|качок|тяжел/.test(bodyLow)) {
+        stats.body.value = pickCompatible('body', /полн|толст|крупн|130|140|150|качок|тяжел/);
+      }
+
+      // 2. Ограничения для Детей (<= 14 лет): убираем вес 120+ кг и взрослые силовые/учёные профессии
+      if (bioInfo.isChild) {
+        if (/120|130|140|150|бодибилдер|гора мышц|тяжеловес/.test((stats.body.value || '').toLowerCase())) {
+          stats.body.value = pickCompatible('body', /120|130|140|150|бодибилдер|гора мышц|тяжеловес/);
+        }
+        if (/пауэрлифтер|хирург|профессор|генерал|капитан|судья|депутат/.test(profLow)) {
+          stats.profession.value = pickCompatible('profession', /пауэрлифтер|хирург|профессор|генерал|капитан|судья|депутат/);
+        }
+      }
       state.players[p.uid] = {
         ...p,
         order: idx,
@@ -930,21 +1042,25 @@ function handleTurnButton() {
       }
       const chosenKeys = [...pendingPicks];
       pendingPicks = [];
-      mutateState(state => {
-        const pl = state.players[myId];
-        chosenKeys.forEach(k => {
-          if (pl && pl.stats && pl.stats[k]) {
-            pl.stats[k].revealed = true;
-            evaluateCardStress(state, myId, k, pl.stats[k].value);
-          }
+        mutateState(state => {
+          const pl = state.players && state.players[myId];
+          if (!pl) return;
+          chosenKeys.forEach(k => {
+            if (pl.stats && pl.stats[k]) {
+              pl.stats[k].revealed = true;
+              evaluateCardStress(state, myId, k, pl.stats[k].value);
+            }
+          });
+          pl.openedThisRound = chosenKeys.length;
+          state.turnStep = 'speak';
+          state.timerEnd = Date.now() + 30000;
+          state.isPaused = false;
+          state.pausedRemaining = 30;
+          state.pauseVotes = {};
+        }).catch(err => {
+          console.error('Ошибка при вскрытии карт:', err);
+          alert('Не удалось сохранить ход (проверьте интернет или обновите страницу): ' + err.message);
         });
-        pl.openedThisRound = chosenKeys.length;
-        state.turnStep = 'speak';
-        state.timerEnd = Date.now() + 30000;
-        state.isPaused = false;
-        state.pausedRemaining = 30;
-        state.pauseVotes = {};
-      });
     } else if (isHost()) {
       mutateState(state => {
         state.turnStep = 'speak';
@@ -1182,12 +1298,12 @@ function executeActionEffect(state, ownerUid, actionText, targetUids = []) {
     });
     return;
   }
-
-  // 1. Иммунитет на голосование
-  if (lower.includes('иммунитет') && owner && !owner.exiled) {
-    owner.immuneThisVote = true;
+  
+  // 1. Иммунитет на голосование («Иммунитет», «За Императора!», отмена голосов против себя)
+  if (/иммунитет|за императора|отмени все голоса|отмени голоса против себя/.test(lower) && owner && !owner.exiled) {
+  owner.immuneThisVote = true;
+  return;
   }
-
   // 2. Тихий час / Карантин
   if (/молчать|пропускает обсуждение|тихий час|карантин/.test(lower) && target && !target.exiled) {
     target.silencedThisRound = true;
