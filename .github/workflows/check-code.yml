@@ -1,0 +1,25 @@
+name: Проверка HTML и JS
+
+on: [push]
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Скачиваем код репозитория
+        uses: actions/checkout@v4
+
+      - name: Устанавливаем Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Проверяем HTML на ошибки
+        run: npx htmlhint "**/*.html"
+
+      - name: Проверяем JS на синтаксис и баги
+        run: |
+          npm init -y
+          npm install eslint @eslint/js globals
+          echo 'import js from "@eslint/js"; import globals from "globals"; export default [js.configs.recommended, { languageOptions: { globals: globals.browser } }];' > eslint.config.mjs
+          npx eslint "**/*.js"
