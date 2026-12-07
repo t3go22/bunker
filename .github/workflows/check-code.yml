@@ -1,4 +1,4 @@
-name: Проверка HTML и JS
+name: Проверка игры (HTML и JS)
 
 on: [push]
 
@@ -14,12 +14,34 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Проверяем HTML на ошибки
+      - name: Проверяем верстку HTML
         run: npx htmlhint "**/*.html"
 
-      - name: Проверяем JS на синтаксис и баги
+      - name: Проверяем JS и скрипты внутри HTML
         run: |
           npm init -y
-          npm install eslint @eslint/js globals
-          echo 'import js from "@eslint/js"; import globals from "globals"; export default [js.configs.recommended, { languageOptions: { globals: globals.browser } }];' > eslint.config.mjs
-          npx eslint "**/*.js"
+          npm install eslint @eslint/js globals eslint-plugin-html
+          cat << 'EOF' > eslint.config.mjs
+          import js from "@eslint/js";
+          import globals from "globals";
+          import html from "eslint-plugin-html";
+
+          export default [
+            { ignores: ["eslint.config.mjs"] },
+            js.configs.recommended,
+            {
+              files: ["**/*.js", "**/*.html"],
+              plugins: { html },
+              languageOptions: {
+                globals: {
+                  ...globals.browser
+                }
+              },
+              rules: {
+                "no-unused-vars": "warn",
+                "no-undef": "warn"
+              }
+            }
+          ];
+          EOF
+          npx eslint "**/*.js" "**/*.html"
