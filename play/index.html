@@ -2358,13 +2358,24 @@ ${survivorsDesc}
 2. Упомяни реальные имена выживших из списка, их расу и профессию. Не придумывай роботов, детей или других людей, которых нет в списке!
 3. Пиши грамотным русским языком, без китайских иероглифов, списков и заголовков.`;
 
-    const reply = await webllmEngineInstance.chat.completions.create({
+   const reply = await webllmEngineInstance.chat.completions.create({
       messages: [
         { role: "user", content: prompt }
       ],
-      temperature: 0.55,
-      max_tokens: 320
+      temperature: 0.72,
+      top_p: 0.9,
+      frequency_penalty: 1.15,
+      presence_penalty: 0.6,
+      max_tokens: 260
     });
+
+    let storyText = (reply.choices && reply.choices[0] && reply.choices[0].message && reply.choices[0].message.content || '').trim();
+    // Защита от зацикливания: обрезаем текст на последнем законченном предложении и убираем повторы
+    storyText = storyText.replace(/([«"']?[А-Яа-яA-Za-z0-9\-]+[»"']?\s*[-–—]\s*){3,}.*$/s, '').trim();
+    const lastDot = Math.max(storyText.lastIndexOf('.'), storyText.lastIndexOf('!'), storyText.lastIndexOf('?'));
+    if (lastDot > 40) {
+      storyText = storyText.slice(0, lastDot + 1);
+    }
 
     const storyText = (reply.choices && reply.choices[0] && reply.choices[0].message && reply.choices[0].message.content || '').trim();
 
