@@ -943,10 +943,11 @@ function drawWeightedCardsWithFifo(deckKey, rawDeck, count) {
   const deck = Array.isArray(rawDeck) && rawDeck.length > 0 ? [...rawDeck] : ['Не указано'];
   const mem = getFifoMemory();
   if (!mem[deckKey]) {
-    mem[deckKey] = { queue: [], missCounts: {} };
+    mem[deckKey] = { queue: [], missCounts: {}, seen: [] };
   }
 
   const stateData = mem[deckKey];
+  if (!stateData.seen) stateData.seen = [];
   // Размер буфера FIFO: держим в «карантине» до 60% колоды (но оставляем запас для текущей раздачи)
   const maxBufferSize = Math.max(0, Math.min(Math.floor(deck.length * 0.6), deck.length - count));
 
@@ -961,6 +962,7 @@ function drawWeightedCardsWithFifo(deckKey, rawDeck, count) {
 
     // Считаем вес для каждой доступной карты
     const weights = available.map(card => {
+      if (!stateData.seen.includes(card)) return 25; // Супер-приоритет: карты ещё ни разу не было на столе
       const inBuffer = stateData.queue.includes(card);
       const misses = stateData.missCounts[card] || 0;
       if (inBuffer) return 1; // Минимальный шанс, если карта недавно была в буфере FIFO
@@ -987,6 +989,7 @@ function drawWeightedCardsWithFifo(deckKey, rawDeck, count) {
   deck.forEach(card => {
     if (picked.includes(card)) {
       stateData.missCounts[card] = 0;
+    if (!stateData.seen.includes(card)) stateData.seen.push(card);
       // Если карта уже была в буфере — убираем со старой позиции, чтобы поставить в конец (свежая)
       const oldIdx = stateData.queue.indexOf(card);
       if (oldIdx !== -1) stateData.queue.splice(oldIdx, 1);
