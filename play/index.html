@@ -2377,8 +2377,6 @@ ${survivorsDesc}
       storyText = storyText.slice(0, lastDot + 1);
     }
 
-    const storyText = (reply.choices && reply.choices[0] && reply.choices[0].message && reply.choices[0].message.content || '').trim();
-
     if (storyText) {
       await mutateState(state => {
         state.aiChronicle = storyText;
