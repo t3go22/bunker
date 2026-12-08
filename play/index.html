@@ -1660,7 +1660,12 @@ function toggleActionUsed(event, uid) {
     alert('Эту карту можно применить только в тот момент, когда вас изгоняют из бункера!');
     return;
   }
-
+  const isPostExileAllowed = isLastStand || /милость короля|отмени изгнание|отменить изгнание|верни его в/.test(lower);
+  if (p.exiled && !isPostExileAllowed) {
+    alert('Вы уже изгнаны из бункера и не можете использовать обычные карты действий.');
+    return;
+  }
+  
   const isTwoTargets = /двух|двоих|между двумя|бунт на корабле/.test(lower);
   const needsTarget = isTwoTargets || isLastStand || (
     /выбери|выбранн|любого игрока|любого участника|у одного|поменя|обменя|забери|конфискац|вето|отмени.*изгнани|обнимашк/.test(lower)
@@ -2857,18 +2862,24 @@ function renderAll() {
       if (!canSeeAct) actClasses.push('secret-card');
 
       const actText = canSeeAct ? act.value : '🔒 Секретная карта действия';
-      const isLastStandCard = /запасной план|забрать с собой|утащить за собой|если тебя изгоняют/.test((act.value || '').toLowerCase());
+      const actLow = (act.value || '').toLowerCase();
+      const isLastStandCard = /запасной план|забрать с собой|утащить за собой|если тебя изгоняют/.test(actLow);
+      const isPostExileAllowed = isLastStandCard || /милость короля|отмени изгнание|отменить изгнание|верни его в/.test(actLow);
       const lockedUntilExile = isLastStandCard && !p.exiled && !act.used;
+      const lockedAfterExile = p.exiled && !isPostExileAllowed && !act.used;
+      const isBtnLocked = act.used || lockedUntilExile || lockedAfterExile;
+
       const btnText = act.used
         ? '✓ Использовано'
         : lockedUntilExile
           ? '🔒 Только при изгнании'
-          : 'Вскрыть и применить';
+          : lockedAfterExile
+            ? '🔒 Недоступно (вы изгнаны)'
+            : 'Вскрыть и применить';
 
-     const useBtn = isMe
-      ? `<button class="use-action-btn" ${(act.used || lockedUntilExile) ? 'disabled style="opacity:0.5; cursor:not-allowed;"' : ''} onclick="toggleActionUsed(event, '${p.uid}')">${btnText}</button>`
-      : '';
-
+      const useBtn = isMe
+        ? `<button class="use-action-btn" ${isBtnLocked ? 'disabled style="opacity:0.5; cursor:not-allowed;"' : ''} onclick="toggleActionUsed(event, '${p.uid}')">${btnText}</button>`
+        : '';
 
       actionHtml = `
         <div class="${actClasses.join(' ')}">
