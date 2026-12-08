@@ -363,6 +363,78 @@
   .bio-tip-wrap:hover .bio-tip-popup {
     display: block;
   }
+  /* Плавные анимации интерфейса и карточек */
+  .player-card {
+    transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease, opacity 0.35s ease, filter 0.35s ease;
+  }
+  .player-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+  }
+  .stat-row {
+    transition: background-color 0.22s ease, border-color 0.22s ease, transform 0.18s ease, box-shadow 0.22s ease;
+  }
+  .stat-row:hover {
+    transform: translateX(3px);
+    border-color: #63b3ed;
+    background: rgba(45, 55, 72, 0.65);
+  }
+  button {
+    transition: background-color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+  }
+  button:hover:not(:disabled) {
+    transform: translateY(-1px);
+    filter: brightness(1.08);
+  }
+  button:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  /* Контейнер и анимация уведомлений строго по центру экрана */
+  .toast-container {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 10000;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    width: 90%;
+    max-width: 480px;
+    pointer-events: none;
+  }
+  .game-toast {
+    width: 100%;
+    background: rgba(17, 22, 32, 0.97);
+    border: 2px solid #f6ad55;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.9), 0 0 25px rgba(246, 173, 85, 0.35);
+    color: #fff;
+    padding: 18px 22px;
+    border-radius: 14px;
+    font-size: 1.08rem;
+    font-weight: 500;
+    text-align: center;
+    line-height: 1.45;
+    backdrop-filter: blur(10px);
+    pointer-events: auto;
+    cursor: pointer;
+    animation: toastPopCenter 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    transition: opacity 0.35s ease, transform 0.35s ease;
+  }
+  .game-toast.hiding {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  @keyframes toastPopCenter {
+    from { opacity: 0; transform: scale(0.85); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  @keyframes toastSlideIn {
+    from { opacity: 0; transform: translateX(40px) scale(0.95); }
+    to { opacity: 1; transform: translateX(0) scale(1); }
+  }
 
 </style>
   <script type="module">
@@ -371,7 +443,7 @@
 </script>
 </head>
 <body>
-
+<div id="toastContainer" class="toast-container"></div>
 <div class="lobby-overlay" id="lobbyOverlay">
   <div class="lobby-box" id="lobbyBox">
     <a href="../" style="color: #90cdf4; text-decoration: none; font-size: 0.88rem; align-self: flex-start;">← На главную портала</a>
@@ -1386,6 +1458,20 @@ function applyActionStress(state, actionText) {
     });
   }
 }
+ function pushActionNotif(state, actorUid, targetUids, text) {
+  if (!state || !targetUids || targetUids.length === 0) return;
+  state.lastNotification = {
+    id: Date.now() + '_' + Math.random().toString(36).substring(2, 7),
+    actorUid: actorUid || '',
+    targetUids: targetUids,
+    text: text
+  };
+}
+
+function getStatRussianName(statKey) {
+  const found = (typeof CATEGORIES !== 'undefined') ? CATEGORIES.find(c => c.key === statKey) : null;
+  return found ? found.label : (statKey || 'характеристику');
+}
 function executeActionEffect(state, ownerUid, actionText, targetUids = []) {
   if (!actionText) return;
   const targets = Array.isArray(targetUids) ? targetUids : (targetUids ? [targetUids] : []);
@@ -1415,6 +1501,9 @@ function executeActionEffect(state, ownerUid, actionText, targetUids = []) {
         person.stressLog.push('Обнимашки сняли весь стресс и страхи!');
       }
     });
+    if (target && target.uid !== ownerUid) {
+      pushActionNotif(state, ownerUid, [target.uid], `💚 Игрок «${owner.name}» применил карту и снял с вас фобию/болезнь и стресс!`);
+    }
     return;
   }
   
@@ -1437,6 +1526,7 @@ function executeActionEffect(state, ownerUid, actionText, targetUids = []) {
   // 3.1 Запасной план (если владельца изгнали — забирает с собой выбранного живого игрока)
   if (/запасной план|забрать с собой|утащить за собой/.test(lower) && target && !target.exiled) {
     target.exiled = true;
+    pushActionNotif(state, ownerUid, [target.uid], `💥 Игрок «${owner.name}» применил «Запасной план» и забрал вас в изгнание с собой!`);
     addStressToPlayers(state, {
       childAmount: 1.0,
       paranoidAmount: 0.5,
@@ -1489,12 +1579,14 @@ function executeActionEffect(state, ownerUid, actionText, targetUids = []) {
       const tempVal = target.stats[statKey].value;
       target.stats[statKey].value = target2.stats[statKey].value;
       target2.stats[statKey].value = tempVal;
+      pushActionNotif(state, ownerUid, [target.uid, target2.uid], `🔀 Игрок «${owner.name}» поменял местами ваши карты «${getStatRussianName(statKey)}»!`);
       return;
     }
     if (owner && target && owner.stats && target.stats && owner.stats[statKey] && target.stats[statKey]) {
       const tempVal = owner.stats[statKey].value;
       owner.stats[statKey].value = target.stats[statKey].value;
       target.stats[statKey].value = tempVal;
+      pushActionNotif(state, ownerUid, [target.uid], `🔄 Игрок «${owner.name}» обменялся с вами картой «${getStatRussianName(statKey)}»!`);
       return;
     }
   }
@@ -1518,6 +1610,7 @@ function executeActionEffect(state, ownerUid, actionText, targetUids = []) {
           owner.stats[stealKey].revealed = true;
           topNeighbor.stats[stealKey].value = '❌ Украдено «Крысой в бункере»';
           topNeighbor.stats[stealKey].revealed = true;
+          pushActionNotif(state, ownerUid, [topNeighbor.uid], `🐀 Игрок «${owner.name}» украл вашу карту «${getStatRussianName(stealKey)}»!`);
         }
       }
     }
@@ -1536,6 +1629,7 @@ function executeActionEffect(state, ownerUid, actionText, targetUids = []) {
   // 6. Таргетное вскрытие карты у одного выбранного игрока
   if (target && statKey && target.stats && target.stats[statKey]) {
     target.stats[statKey].revealed = true;
+    pushActionNotif(state, ownerUid, [target.uid], `👁️ Игрок «${owner.name}» принудительно раскрыл вашу карту «${getStatRussianName(statKey)}»!`);
     return;
   }
 
@@ -1544,6 +1638,7 @@ function executeActionEffect(state, ownerUid, actionText, targetUids = []) {
     list.forEach(pl => {
       if (!pl.exiled && pl.stats && pl.stats[statKey]) {
         pl.stats[statKey].revealed = true;
+        pushActionNotif(state, ownerUid, ['ALL'], `⚡ Игрок «${owner.name}» раскрыл «${getStatRussianName(statKey)}» всех присутствующих!`);
       }
     });
   }
@@ -2484,11 +2579,47 @@ function getCardTooltip(key, text) {
   }
   return '';
 }
+let lastShownNotifId = null;
 
+function showGameToast(text) {
+  const container = document.getElementById('toastContainer');
+  if (!container || !text) return;
+
+  const toast = document.createElement('div');
+  toast.className = 'game-toast';
+  toast.innerHTML = text;
+  toast.title = 'Нажмите, чтобы закрыть';
+  toast.onclick = () => {
+    toast.classList.add('hiding');
+    setTimeout(() => toast.remove(), 400);
+  };
+
+  container.appendChild(toast);
+
+  // Автоматически скрываем уведомление через 7 секунд
+  setTimeout(() => {
+    if (toast.parentNode) {
+      toast.classList.add('hiding');
+      setTimeout(() => toast.remove(), 400);
+    }
+  }, 7000);
+}
 function renderAll() {
   if (!roomData) return;
   if (!roomData.players) roomData.players = {};
   if (!roomData.votes) roomData.votes = {};
+    // Проверка адресных уведомлений от карт действий
+  const notif = roomData.lastNotification;
+  if (notif && notif.id && notif.id !== lastShownNotifId) {
+    lastShownNotifId = notif.id;
+    const isForAll = Array.isArray(notif.targetUids) && notif.targetUids.includes('ALL');
+    const isForMe = Array.isArray(notif.targetUids) && notif.targetUids.includes(myId);
+
+    // Показываем всем при массовом эффекте ('ALL'), либо только затронутому игроку (кроме инициатора)
+    if (isForAll || (isForMe && notif.actorUid !== myId)) {
+      showGameToast(notif.text);
+    }
+  }
   const host = isHost();
   document.querySelectorAll('.host-only').forEach(el => el.style.display = host ? '' : 'none');
 
