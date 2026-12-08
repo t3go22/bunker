@@ -473,6 +473,7 @@
     <div class="seats-badge" id="seatsCounter">Мест: 0 | В игре: 0</div>
     <button class="primary host-only" id="newGameBtn" onclick="hostStartNewGame()">🎲 Новая раздача</button>
     <button class="secondary host-only" onclick="fillWithBots()">🤖 +Боты до 8</button>
+    <button id="btnPreloadAi" class="btn-secondary" onclick="preloadWebLlmModel()" title="Загрузить нейросеть в видеопамять заранее во время игры">⚡ Подготовить ИИ заранее</button>
     <button class="secondary host-only" onclick="removeAllBots()">🧹 Убрать ботов</button>
   </div>
 </header>
@@ -2317,8 +2318,8 @@ async function generateAiChronicle() {
     if (btn) btn.disabled = true;
 
     if (!webllmEngineInstance) {
-      const modelId = "Qwen2.5-3B-Instruct-q4f16_1-MLC";
-      if (statusEl) statusEl.textContent = '⏳ Подготовка локальной нейросети...';
+      const modelId = "gemma-2-2b-it-q4f16_1-MLC";
+      if (statusEl) statusEl.textContent = '⏳ Загрузка быстрой модели Gemma 2B в видеопамять...';
 
       webllmEngineInstance = await window.webllm.CreateMLCEngine(modelId, {
         initProgressCallback: (report) => {
@@ -2333,38 +2334,36 @@ async function generateAiChronicle() {
 
     const info = window.lastFinalSummary;
     const survivorsDesc = info.survivors.map(s =>
-      `- ${s.name}: ${s.bio}, профессия: ${s.prof}, здоровье: ${s.health}, багаж: ${s.bag}, генетика: ${s.genetics}`
+      `• Имя: «${s.name}» | Кто это: ${s.bio} | Профессия: ${s.prof} | Здоровье: ${s.health} | Багаж: ${s.bag}`
     ).join('\n');
 
-        const toneRule = info.chance < 40
+    const toneRule = info.chance < 40
       ? 'КРИТИЧЕСКИ ВАЖНО: Итог провальный (шанс ниже 40%). Концовка ОБЯЗАТЕЛЬНО должна быть мрачной и трагичной: бункер не выдержал испытания, ресурсы кончились, угрозы или болезни взяли верх, а выжившие погибли или не смогли выполнить задачу. Никакого счастливого спасения!'
       : info.chance < 65
-      ? 'ВАЖНО: Выживание на грани срыва (40–64%). Финал должен быть тяжёлым и драматичным: группа уцелела лишь чудом, ценой огромных лишений и необратимых потерь.'
-      : 'ВАЖНО: Успешное выживание (65%+). Концовка должна быть победной и воодушевляющей: благодаря слаженности, навыкам и ресурсам отряд преодолел все угрозы и вышел в новый мир.';
+        ? 'ВАЖНО: Выживание на грани срыва (40–64%). Финал должен быть тяжёлым и драматичным: группа уцелела лишь чудом, ценой огромных лишений и необратимых потерь.'
+        : 'ВАЖНО: Успешное выживание (65%+). Концовка должна быть победной и воодушевляющей: благодаря слаженности, навыкам и ресурсам отряд преодолел все угрозы и вышел в новый мир.';
 
-    const prompt = `Ты — мрачный, но атмосферный рассказчик игры «Бункер». Напиши короткий художественный эпилог (ровно 2 небольших абзаца, 5–7 предложений на русском языке) о том, как сложилась судьба выживших в убежище.
+    const prompt = `Напиши короткий атмосферный эпилог (ровно 2 абзаца, 5–6 предложений строго на русском языке) о том, что случилось с выжившими в убежище.
 
-Катастрофа: ${info.catTitle}.
-Суть бедствия: ${info.catText}
-Итог расчёта: ${info.verdict} (шанс выживания ${info.chance}%).
-Ключевые факторы:
+Катастрофа: ${info.catTitle} (${info.catText}).
+Итог: ${info.verdict} (шанс ${info.chance}%).
+События и факторы:
 ${info.notes.join('\n')}
 
-Выжившие в бункере:
+Список выживших (используй ТОЛЬКО их):
 ${survivorsDesc}
 
-Правила:
+Строгие правила:
 1. ${toneRule}
-2. Обязательно упомяни имена выживших, их расы/профессии и как они столкнулись с главными угрозами из списка факторов.
-3. Пиши живым литературным русским языком, без списков, заголовков и англицизмов. Не выдумывай новых персонажей.`;
+2. Упомяни реальные имена выживших из списка, их расу и профессию. Не придумывай роботов, детей или других людей, которых нет в списке!
+3. Пиши грамотным русским языком, без китайских иероглифов, списков и заголовков.`;
 
     const reply = await webllmEngineInstance.chat.completions.create({
       messages: [
-        { role: "system", content: "Ты талантливый писатель-фантаст, составляющий краткие эпилоги партий в настольную игру Бункер на русском языке." },
         { role: "user", content: prompt }
       ],
-      temperature: 0.75,
-      max_tokens: 450
+      temperature: 0.55,
+      max_tokens: 320
     });
 
     const storyText = (reply.choices && reply.choices[0] && reply.choices[0].message && reply.choices[0].message.content || '').trim();
@@ -2385,6 +2384,35 @@ const BOT_NAMES = [
   'Бот-Инквизитор', 'Бот-Хикки', 'Бот-Фурри', 'Бот-Скуф',
   'Бот-Медик', 'Бот-Инженер', 'Бот-Космодесант'
 ];
+async function preloadWebLlmModel() {
+  if (!navigator.gpu || !window.webllm) {
+    alert('WebGPU недоступен или модуль ещё грузится.');
+    return;
+  }
+  if (webllmEngineInstance) {
+    alert('✅ Локальная нейросеть уже загружена в видеопамять и готова к финалу!');
+    return;
+  }
+  const btn = document.getElementById('btnPreloadAi');
+  try {
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '⏳ Загрузка ИИ в фоне...';
+    }
+    webllmEngineInstance = await window.webllm.CreateMLCEngine("gemma-2-2b-it-q4f16_1-MLC", {
+      initProgressCallback: (report) => {
+        if (btn) btn.textContent = `⏳ ИИ: ${Math.round((report.progress || 0) * 100)}%`;
+      }
+    });
+    if (btn) btn.textContent = '✅ ИИ готов к финалу';
+  } catch (e) {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '⚡ Подготовить ИИ заранее';
+    }
+    alert('Ошибка загрузки модели: ' + e.message);
+  }
+}
 
 function fillWithBots() {
   if (!isHost() || !roomData) return;
