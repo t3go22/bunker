@@ -2160,47 +2160,57 @@ function calculateFinalOutcome() {
       notes.push('🤧 Тяжёлая аллергия на шерсть зверолюда в закрытой вентиляции бункера (-15%)');
     }
   }
-    // 4. Прогноз здоровья и Склонности (генетика на длинной дистанции)
+  // 4. Прогноз здоровья и Склонности (сбалансированные штрафы на длинной дистанции)
   const isLongScenario = needsRepro || /30 лет|35 лет|40 лет|45 лет|50 лет|52 года|десятки лет|полвека/i.test((cat && cat.text) || '');
 
   survivors.forEach(p => {
     const gen = (p.stats && p.stats.genetics && p.stats.genetics.value || '').toLowerCase();
     if (!gen) return;
 
-    // Положительная генетика работает в долгих сценариях
     if (/железный иммунитет|замедленное старение|высокая адаптивность/.test(gen) && isLongScenario) {
       chance += 10;
       notes.push(`🧬 ${p.name}: сильная генетика помогла сохранить здоровье на длинной дистанции (+10%)`);
     }
-    // Негативные склонности «выстреливают», если сценарий долгий (или персонаж уже пожилой > 50 лет)
+
     if (isLongScenario || p.age >= 50) {
       if (/аппетит|метаболизм|набора веса/.test(gen)) {
         if (hasDoctor) {
-          chance -= 3;
-          notes.push(`⚖️ ${p.name}: склонность к набору веса в долгом сценарии, но медик контролирует рацион (-3%)`);
+          chance -= 1;
+          notes.push(`⚖️ ${p.name}: склонность к набору веса в долгом сценарии под контролем медика (-1%)`);
         } else {
-          chance -= 10;
-          notes.push(`⚖️ ${p.name}: склонность к аппетиту привела к ожирению и проблемам с сердцем за долгие годы (-10%)`);
+          chance -= 5;
+          notes.push(`⚖️ ${p.name}: склонность к аппетиту привела к набору веса за долгие годы (-5%)`);
         }
       } else if (/хрупкости костей|суставов|зрения|гипертонии|утомляемости/.test(gen)) {
         if (hasDoctor) {
-          chance -= 3;
-          notes.push(`🩺 ${p.name}: возрастное обострение генетики купировано медиком (-3%)`);
+          chance -= 1;
+          notes.push(`🩺 ${p.name}: возрастное обострение генетики купировано медиком (-1%)`);
         } else {
-          chance -= 10;
-          notes.push(`🩺 ${p.name}: за долгие годы проявилась наследственная склонность (${p.stats.genetics.value.slice(0, 32)}) (-10%)`);
+          chance -= 5;
+          notes.push(`🩺 ${p.name}: за долгие годы проявилась наследственная склонность (-5%)`);
         }
       } else if (/меланхолии/.test(gen)) {
         if (hasPsych) {
           notes.push(`🧘 ${p.name}: наставник помог справиться с многолетней хандрой (0%)`);
         } else {
-          chance -= 8;
-          notes.push(`🌧️ ${p.name}: многолетняя изоляция обострила склонность к меланхолии (-8%)`);
+          chance -= 4;
+          notes.push(`🌧️ ${p.name}: многолетняя изоляция обострила склонность к меланхолии (-4%)`);
         }
       }
     }
   });
-   // 5. Проверка сценариев с обязательными вылазками наружу («Нужна вылазка наружу»)
+
+  // Бонус за отсутствие критических болезней среди выживших
+  const hasCriticalIllness = survivors.some(p => {
+    const hLow = (p.stats && p.stats.health && p.stats.health.value || '').toLowerCase();
+    return /скверна|лихорадк|каменной плоти|гемофил|слепота|порок сердца/.test(hLow);
+  });
+  if (!hasCriticalIllness) {
+    chance += 10;
+    notes.push('💚 Чистый карантин: среди выживших нет критических или заразных болезней (+10%)');
+  }
+
+  // 5. Проверка сценариев с обязательными вылазками наружу («Нужна вылазка наружу»)
   const needsExpedition = cat && (cat.needExpedition === true || /вылазка наружу|выход из бункера|вылазки/i.test(cat.text || ''));
   if (needsExpedition) {
     const expeditionReady = survivors.filter(p => {
@@ -2209,32 +2219,31 @@ function calculateFinalOutcome() {
       const pLow = (p.stats && p.stats.profession && p.stats.profession.value || '').toLowerCase();
       const bLow = (p.stats && p.stats.biology && p.stats.biology.value || '').toLowerCase();
       const phLow = (p.stats && p.stats.phobia && p.stats.phobia.value || '').toLowerCase();
+      const bagLow = ((p.stats && p.stats.heavyBaggage && p.stats.heavyBaggage.value || '') + ' ' + (p.stats && p.stats.backpack && p.stats.backpack.value || '')).toLowerCase();
 
-      // Не могут ходить в вылазки: слепые, с пороком сердца, каменной плотью, скверной или панической агорафобией
       if (/слепота|порок сердца|каменной плоти|магическая скверна|агорафоб/.test(hLow + ' ' + phLow)) return false;
 
-      // Бойцы, следопыты, маги, паладины, орки и эльфы считаются элитными разведчиками
-      const isFighterOrScout = /боевой маг|паладин|следопыт|охотник|наёмник|ветеран|орк|орчиха|эльф|дроу/.test(pLow + ' ' + bLow);
-      return isFighterOrScout || /полностью здоров/.test(hLow);
+      const isFighterOrArmed = /боевой маг|паладин|следопыт|охотник|наёмник|ветеран|орк|орчиха|эльф|дроу|гном|дварф|двуручный меч|арбалет|фонарь/.test(pLow + ' ' + bLow + ' ' + bagLow);
+      return isFighterOrArmed || /полностью здоров/.test(hLow);
     });
 
     const eliteScouts = expeditionReady.filter(p => {
-      const txt = ((p.stats.profession && p.stats.profession.value || '') + ' ' + (p.stats.biology && p.stats.biology.value || '')).toLowerCase();
-      return /боевой маг|паладин|следопыт|охотник|наёмник|ветеран|орк|орчиха|эльф|дроу/.test(txt);
+      const txt = ((p.stats.profession && p.stats.profession.value || '') + ' ' + (p.stats.biology && p.stats.biology.value || '') + ' ' + (p.stats.heavyBaggage && p.stats.heavyBaggage.value || '')).toLowerCase();
+      return /боевой маг|паладин|следопыт|охотник|наёмник|ветеран|орк|орчиха|эльф|дроу|двуручный меч|арбалет/.test(txt);
     });
 
     if (expeditionReady.length === 0) {
-      chance -= 40;
-      notes.push('💀 Провал вылазок: в бункере не осталось ни одного здорового и боеспособного человека для выхода наружу (-40%)');
+      chance -= 35;
+      notes.push('💀 Провал вылазок: в бункере не осталось ни одного здорового и боеспособного человека для выхода наружу (-35%)');
     } else if (eliteScouts.length >= 2) {
-      chance += 15;
-      notes.push(`⚔️ Успешные вылазки: отряд опытных бойцов и разведчиков (${eliteScouts.length} чел.) без потерь добывает ресурсы снаружи (+15%)`);
+      chance += 18;
+      notes.push(`⚔️ Успешные вылазки: отряд опытных бойцов и разведчиков (${eliteScouts.length} чел.) без потерь добывает ресурсы снаружи (+18%)`);
     } else if (eliteScouts.length === 1) {
-      chance += 5;
-      notes.push(`🗡️ Вылазки под контролем: есть подготовленный боец/разведчик для сопровождения группы (+5%)`);
+      chance += 10;
+      notes.push('🗡️ Вылазки под контролем: есть подготовленный боец/разведчик для сопровождения группы (+10%)');
     } else {
-      chance -= 15;
-      notes.push('⚠️ Тяжёлые вылазки: выходить наружу приходится обычным жителям без боевого опыта (-15%)');
+      chance -= 8;
+      notes.push('⚠️ Тяжёлые вылазки: выходить наружу приходится обычным жителям без боевого опыта (-8%)');
     }
   }
     chance = Math.max(5, Math.min(99, chance));
