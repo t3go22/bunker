@@ -1485,7 +1485,7 @@ function executeActionEffect(state, ownerUid, actionText, targetUids = []) {
 
   // 0. Приоритетное лечение / удаление Фобии или Болезни («Обнимашки» и аналоги)
   if (/обнимашк|убери|избав|вылеч|исцел|сними/.test(lower) && statKey) {
-    const isMutual = /обнимашк|обоих|и у себя|взаимн/.test(lower);
+    const isMutual = /обнимашки|благословение барда|обоих|себе и|у себя и|друг друга/.test(lower);
     const recipients = isMutual
       ? [owner, target].filter(Boolean)
       : [target || owner].filter(Boolean);
