@@ -18,7 +18,7 @@
     --border: #2e3444;
     --success: #38a169;
   }
-  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, sans-serif; }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
   body {
   min-height: 100vh;
   background:
@@ -27,7 +27,6 @@
   color: var(--text);
   }
 
-  
   header {
     max-width: 1400px; margin: 0 auto 20px;
     display: flex; flex-wrap: wrap; gap: 15px; justify-content: space-between; align-items: center;
@@ -448,7 +447,8 @@
 <div class="lobby-overlay" id="lobbyOverlay">
   <div class="lobby-box" id="lobbyBox">
     <a href="../" style="color: #90cdf4; text-decoration: none; font-size: 0.88rem; align-self: flex-start;">← На главную портала</a>
-    <h2>☢️ ВЕЧЕРНИЙ БУНКЕР</h2>
+    <h2><img src="/favicon.png?v=2" alt="Логотип" style="width:30px; height:30px; vertical-align:middle; margin-right:8px; border-radius:6px;"> ВЕЧЕРНИЙ БУНКЕР
+</h2>
     <p style="color: var(--muted); font-size: 0.9rem;">Введи свой никнейм, чтобы создать комнату или войти по коду друга</p>
     <input type="text" id="nickInput" placeholder="Твой никнейм (например, Ультрамарин)" maxlength="18" />
     <select id="presetSelect" onchange="switchPresetPack()" style="width: 100%; padding: 10px 12px; font-size: 0.95rem; background: #14171f; border-color: #4a5568;">
@@ -468,7 +468,8 @@
 </div>
 
 <header>
-  <h1 onclick="leaveRoomToHome()" title="Выйти из комнаты на главную страницу" style="cursor: pointer; transition: opacity 0.15s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">☢️ БУНКЕР: МУЛЬТИВСЕЛЕННАЯ</h1>
+  <h1 onclick="leaveRoomToHome()" title="Выйти из комнаты на главную страницу" style="cursor: pointer; transition: opacity 0.15s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'"><img src="/favicon.png?v=2" alt="Логотип" style="width:26px; height:26px; vertical-align:middle; margin-right:8px; border-radius:6px;"> БУНКЕР: МУЛЬТИВСЕЛЕННАЯ
+</h1>
   <div class="controls">
     <div class="room-badge" id="roomBadge" title="Нажми, чтобы скопировать ссылку для друзей" onclick="copyInviteLink()">📋 Код: ----</div>
     <div class="seats-badge" id="seatsCounter">Мест: 0 | В игре: 0</div>
