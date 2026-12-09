@@ -876,7 +876,7 @@ function resolveBiologyCard(rawText) {
 
   const lower = cleanText.toLowerCase();
   let gender = 'M';
-  if (/женщина|девушка|девочка|бабушка|эльфийка|орчиха|отрыжка/.test(lower)) {
+  if (/женщина|девушка|девочка|бабушка|эльфийка|орчиха|отрыжка|жрица|травница/.test(lower)) {
     gender = 'F';
   }
 
@@ -1165,6 +1165,25 @@ if (/анорекс|дистроф/.test(healthLow) && /полн|толст|кр
         if (/перекачанн|гибкое и ловкое/.test(bodyCheck)) {
           stats.bodyType.value = pickCompatible('bodyType', /перекачанн|гибкое и ловкое/);
         }
+      }
+      // 5. Баланс для новых добавленных фэнтези-карточек
+      if (bioInfo.isChild) {
+        if (/могильщик|каменотёс/.test(pCheck)) {
+          stats.profession.value = pickCompatible('profession', /могильщик|каменотёс/);
+        }
+        if (/мощными руками кузнеца|тяжеловесное/.test(bodyCheck)) {
+          stats.bodyType.value = pickCompatible('bodyType', /мощными руками кузнеца|тяжеловесное/);
+        }
+      }
+
+      // Дуэргар (серый дварф) не боится темноты и подземелий
+      if (/дуэргар|серый дварф/.test(bCheck) && /никтофоб|мизофоб/.test(phCheck)) {
+        stats.phobia.value = pickCompatible('phobia', /никтофоб|мизофоб/);
+      }
+
+      // Обладатели острого/магического слуха не получают глухоту
+      if (/полуэльф|высший эльф/.test(bCheck) && /глухота/.test(hCheck)) {
+        stats.health.value = pickCompatible('health', /глухота/);
       }
       state.players[p.uid] = {
         ...p,
@@ -1993,10 +2012,10 @@ function getSpecies(player) {
   const bio = (player.stats.biology.value || '').toLowerCase();
   if (/сервитор|киборг|андроид|нургл|космодесант|астартес/.test(bio)) return 'sterile';
   if (isBeastkin(player)) return 'beastkin';
-  if (/полукровк|человек-эльф/.test(bio)) return 'half_elf';
-  if (/высший эльф|лесная эльф|тёмный эльф|дроу|эльф/.test(bio)) return 'elf';
+  if (/полукровк|человек-эльф|полуэльф/.test(bio)) return 'half_elf';
+  if (/высший эльф|лесная эльф|светлая эльф|тёмный эльф|дроу|эльф/.test(bio)) return 'elf';
   if (/полуорк|орк|орчиха/.test(bio)) return 'orc';
-  if (/гном|дварф/.test(bio)) return 'dwarf';
+  if (/гном|дварф|дуэргар/.test(bio)) return 'dwarf';
   if (/человек|мужчина|женщина|парень|девушка|мальчик|девочка|дедушка|бабушка|скуф|гигачад|хикки|отрыжка/.test(bio)) return 'human';
   return 'other';
 }
@@ -2161,7 +2180,8 @@ function calculateFinalOutcome() {
       const normSp = (sp === 'elf' || sp === 'half_elf') ? 'human' : sp;
       speciesPairs[normSp] = speciesPairs[normSp] || { M: 0, F: 0, kidsM: 0, kidsF: 0 };
 
-      if (p.age >= 16 && p.age <= 55) {
+      const maxReproAge = (sp === 'elf') ? 650 : (sp === 'dwarf') ? 280 : (sp === 'half_elf') ? 110 : (sp === 'orc') ? 45 : 55;
+      if (p.age >= 16 && p.age <= maxReproAge) {
         if (p.gender === 'M') speciesPairs[normSp].M++;
         if (p.gender === 'F') speciesPairs[normSp].F++;
       } else if (p.age < 16) {
@@ -2172,7 +2192,7 @@ function calculateFinalOutcome() {
 
     const compatibleSpecies = Object.entries(speciesPairs)
       .filter(([_, counts]) => counts.M >= 1 && counts.F >= 1)
-      .map(([sp]) => sp === 'human' ? 'Люди' : sp === 'beastkin' ? 'Зверолюды' : sp);
+      .map(([sp]) => sp === 'human' ? 'Люди / Эльфы' : sp === 'beastkin' ? 'Зверолюды' : sp === 'orc' ? 'Орки' : sp === 'dwarf' ? 'Гномы' : sp);
 
     const futureSpecies = Object.entries(speciesPairs)
       .filter(([_, counts]) => (counts.M + counts.kidsM) >= 1 && (counts.F + counts.kidsF) >= 1);
