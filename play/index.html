@@ -1110,7 +1110,61 @@ if (/анорекс|дистроф/.test(healthLow) && /полн|толст|кр
           );
         }
       }
+      // 4. Глубокий авто-баланс новых карт фэнтези-пака (исключение логических конфликтов)
+      const hCheck = (stats.health.value || '').toLowerCase();
+      const pCheck = (stats.profession.value || '').toLowerCase();
+      const bCheck = (stats.biology.value || '').toLowerCase();
+      const bodyCheck = (stats.bodyType.value || '').toLowerCase();
+      const hobCheck = (stats.hobby.value || '').toLowerCase();
+      const phCheck = (stats.phobia.value || '').toLowerCase();
+      const factCheck = (stats.fact.value || '').toLowerCase();
+      const bagCheck = (stats.backpack.value || '').toLowerCase();
 
+      // Слепота не сочетается со стрельбой, книгами, астрологией и подзорной трубой
+      if (/слепота/.test(hCheck)) {
+        if (/астролог|следопыт|охотник|переписчик|маг/.test(pCheck)) {
+          stats.profession.value = pickCompatible('profession', /астролог|следопыт|охотник|переписчик|маг/);
+        }
+        if (/стрельба из лука|чтение|каллиграф/.test(hobCheck)) {
+          stats.hobby.value = pickCompatible('hobby', /стрельба из лука|чтение|каллиграф/);
+        }
+        if (/подзорная труба|книга заклинаний|дневник/.test(bagCheck)) {
+          stats.backpack.value = pickCompatible('backpack', /подзорная труба|книга заклинаний|дневник/);
+        }
+      }
+
+      // Неграмотность («не умеет читать») исключает книжные профессии, хобби и свитки
+      if (/не умеет читать/.test(factCheck)) {
+        if (/переписчик|летописец|астролог|алхимик|маг|счетовод/.test(pCheck)) {
+          stats.fact.value = pickCompatible('fact', /не умеет читать/);
+        } else if (/чтение|каллиграф|древних рун/.test(hobCheck)) {
+          stats.hobby.value = pickCompatible('hobby', /чтение|каллиграф|древних рун/);
+        }
+      }
+
+      // Конфликты фобий с расой, профессией, фактами и предметами
+      if (/пирофоб/.test(phCheck) && (/огня/.test(pCheck) || /огниво|факел/.test(bagCheck))) {
+        stats.phobia.value = pickCompatible('phobia', /пирофоб/);
+      }
+      if (/никтофоб/.test(phCheck) && /дроу|тёмный эльф/.test(bCheck)) {
+        stats.phobia.value = pickCompatible('phobia', /никтофоб/);
+      }
+      if (/ксенофоб/.test(phCheck) && /полукровк|полуорк/.test(bCheck)) {
+        stats.phobia.value = pickCompatible('phobia', /ксенофоб/);
+      }
+      if (/демонофоб|магофоб/.test(phCheck) && /некромант|теневым духом|проклятием/.test(pCheck + ' ' + factCheck)) {
+        stats.phobia.value = pickCompatible('phobia', /демонофоб|магофоб/);
+      }
+
+      // Тяжёлые физические болезни исключают кулачные бои, акробатику и «перекачанное» тело
+      if (/каменной плоти|порок сердца/.test(hCheck)) {
+        if (/кулачные бои/.test(hobCheck)) {
+          stats.hobby.value = pickCompatible('hobby', /кулачные бои/);
+        }
+        if (/перекачанн|гибкое и ловкое/.test(bodyCheck)) {
+          stats.bodyType.value = pickCompatible('bodyType', /перекачанн|гибкое и ловкое/);
+        }
+      }
       state.players[p.uid] = {
         ...p,
         order: idx,
