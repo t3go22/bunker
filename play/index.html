@@ -1566,7 +1566,15 @@ function getStatRussianName(statKey) {
   const found = (typeof CATEGORIES !== 'undefined') ? CATEGORIES.find(c => c.key === statKey) : null;
   return found ? found.label : (statKey || 'характеристику');
 }
-    // Универсальный парсер мета-тега [Эффект: команда:параметр]
+function executeActionEffect(state, ownerUid, actionText, targetUids = []){
+  const targets = Array.isArray(targetUids) ? targetUids : (targetUids ? [targetUids] : []);
+  const lower = actionText.toLowerCase();
+  const list = getSortedPlayers(state);
+  const owner = state.players[ownerUid];
+  const target = targets[0] ? state.players[targets[0]] : null;
+  const target2 = targets[1] ? state.players[targets[1]] : null;
+  const statKey = detectStatKey(lower);
+  // Универсальный парсер мета-тега [Эффект: команда:параметр]
   const effectTagMatch = (actionText || '').match(/\[Эффект:\s*([^\]]+)\]/i);
   if (effectTagMatch) {
     const parts = effectTagMatch[1].trim().toLowerCase().split(':').map(s => s.trim());
@@ -1575,7 +1583,7 @@ function getStatRussianName(statKey) {
 
     if (cmd === 'вскрыть_всем' && param) {
       Object.values(state.players || {}).forEach(pl => {
-      if (!pl.exiled && pl.stats && pl.stats[param]) pl.stats[param].revealed = true;
+        if (!pl.exiled && pl.stats && pl.stats[param]) pl.stats[param].revealed = true;
       });
       pushActionNotif(state, ownerUid, ['ALL'], `⚡ Игрок «${owner.name}» раскрыл «${getStatRussianName(param)}» всех присутствующих!`);
       return;
@@ -1642,15 +1650,8 @@ function getStatRussianName(statKey) {
       return;
     }
   }
-function executeActionEffect(state, ownerUid, actionText, targetUids = []) {
+
   if (!actionText) return;
-  const targets = Array.isArray(targetUids) ? targetUids : (targetUids ? [targetUids] : []);
-  const lower = actionText.toLowerCase();
-  const list = getSortedPlayers(state);
-  const owner = state.players[ownerUid];
-  const target = targets[0] ? state.players[targets[0]] : null;
-  const target2 = targets[1] ? state.players[targets[1]] : null;
-  const statKey = detectStatKey(lower);
 
   // 0. Приоритетное лечение / удаление Фобии или Болезни («Обнимашки» и аналоги)
   if (/обнимашк|убери|избав|вылеч|исцел|сними/.test(lower) && statKey) {
