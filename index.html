@@ -170,24 +170,28 @@
     </a>
   </div>
 </div>
-<footer style="max-width: 1400px; margin: 40px auto 20px; padding: 20px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; border-top: 1px solid #2e3444; color: var(--muted); font-size: 0.85rem;">
+<footer style="max-width: 1400px; margin: 40px auto 20px; padding: 20px 30px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; border-top: 1px solid #2e3444; color: var(--muted); font-size: 0.85rem; gap: 20px;">
   
-  <!-- Левая часть: Копирайт и лицензия -->
-  <div style="display: flex; flex-direction: column; gap: 5px;">
-    <span>☢️ ВЕЧЕРНИЙ БУНКЕР</span>
-    <span>Открытый фанатский проект (GNU GPL v3) • <a href="#" style="color: #90cdf4; text-decoration: none;">Исходный код на GitHub</a></span>
-  </div>
-
-  <!-- Правая часть: Навигация по бренду -->
-  <div style="display: flex; align-items: center; gap: 15px; margin-top: 10px;">
-    <span style="color: #8b93a7;">Другие игры:</span>
+  <!-- Левая колонка: Другие игры -->
+  <div style="display: flex; align-items: center; gap: 10px;">
+    <span style="color: #8b93a7; white-space: nowrap;">Другие игры:</span>
     <a href="https://eveningquiz.vercel.app" target="_blank" style="color: #e6e8ee; text-decoration: none; display: flex; align-items: center; gap: 5px; padding: 6px 12px; background: #1f2430; border-radius: 6px; border: 1px solid #2e3444; transition: 0.2s;" onmouseover="this.style.borderColor='#e05a47'; this.style.color='#fff'" onmouseout="this.style.borderColor='#2e3444'; this.style.color='#e6e8ee'">
       Квиз
     </a>
-    <a href="https://eveningmafia.vercel.app" target="_blank" style="color: #e6e8ee; text-decoration: none; display: flex; align-items: center; gap: 5px; padding: 6px 12px; background: #1f2430; border-radius: 6px; border: 1px solid #2e3444; transition: 0.2s;" onmouseover="this.style.borderColor='#e05a47'; this.style.color='#fff'" onmouseout="this.style.borderColor='#2e3444'; this.style.color='#e6e8ee'">
+    <a href="https://evening-mafia.vercel.app" target="_blank" style="color: #e6e8ee; text-decoration: none; display: flex; align-items: center; gap: 5px; padding: 6px 12px; background: #1f2430; border-radius: 6px; border: 1px solid #2e3444; transition: 0.2s;" onmouseover="this.style.borderColor='#e05a47'; this.style.color='#fff'" onmouseout="this.style.borderColor='#2e3444'; this.style.color='#e6e8ee'">
       Мафия
     </a>
   </div>
+
+  <!-- Центральная колонка: Бренд (выровнен строго по центру) -->
+  <div style="display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px;">
+    <span style="color: #e6e8ee; font-weight: 600; font-size: 0.95rem; letter-spacing: 0.5px;">☢️ ВЕЧЕРНИЙ БУНКЕР</span>
+    <span style="font-size: 0.75rem; color: #8b93a7;">Открытый фанатский проект (GNU GPL v3) • <a href="#" style="color: #90cdf4; text-decoration: none;">Исходный код</a></span>
+  </div>
+
+  <!-- Правая колонка: Пустая (чтобы сетка была ровной и бренд не съезжал) -->
+  <div></div>
+
 </footer>
 </body>
 </html>
