@@ -486,7 +486,7 @@
   background: rgba(45, 55, 72, 0.4);
 }
 
-/* Стили для имени и аватарки в первой колонке */
+/* === 1. ИМЯ И АВАТАРКА === */
 .table-player-cell {
   display: flex;
   align-items: center;
@@ -511,40 +511,38 @@
   opacity: 0.6;
 }
 
-/* Вскрытая карта (одна на всех) */
+/* === 2. СТИЛИ КАРТ В ТАБЛИЦЕ === */
+
+/* Вскрытая карта (синяя для всех) */
 .table-cell-content.revealed {
-  background: rgba(66, 153, 225, 0.15) !important; /* Синеватый фон */
-  border-left: 3px solid #4299e1 !important;       /* Синяя полоска */
-  padding: 6px 8px;
-  border-radius: 4px;
-  color: #e2e8f0;
-}
-/* 1. Стиль для ВСЕХ вскрытых карт (синий) */
-.table-cell-content.revealed {
-  background: rgba(66, 153, 225, 0.15) !important; /* Легкий синий фон */
-  border-left: 3px solid #4299e1 !important;       /* Синяя полоска слева */
+  background: rgba(66, 153, 225, 0.15) !important;
+  border-left: 3px solid #4299e1 !important;
   padding: 6px 8px;
   border-radius: 4px;
   color: #e2e8f0;
 }
 
-/* 2. Стиль для скрытых карт (темный) */
+/* Ваша закрытая карта (золотая, видна только вам) */
+.table-cell-content.my-hidden-card {
+  background: rgba(246, 173, 85, 0.15) !important;
+  border-left: 3px solid #f6ad55 !important;
+  padding: 6px 8px;
+  border-radius: 4px;
+  color: #fff;
+}
+
+/* Чужая закрытая карта (размытая) */
 .table-cell-content.hidden-mode {
-  background: rgba(30, 35, 48, 0.5);
+  background: transparent !important;
   color: transparent;
   text-shadow: 0 0 8px rgba(255,255,255,0.4);
   user-select: none;
   padding: 6px 8px;
-  border-radius: 4px;
 }
 
-/* 3. Если скрытая карта должна быть видна владельцу (возвращаем текст) */
-.table-cell-content.hidden-mode.revealed {
-  color: var(--text);
-  text-shadow: none;
-}
+/* === 3. КНОПКИ И ВЫБОР КАРТ === */
 
-/* Стили для кнопки изгнания в таблице */
+/* Кнопки изгнания/иммунитета в таблице */
 .table-action-btn {
   background: transparent;
   border: 1px solid var(--border);
@@ -561,13 +559,15 @@
   background: #5c2b32; border-color: #ff9999; color: #fff;
 }
 
-/* Стили для выбора карт (когда ход игрока) */
+/* Подсветка ячейки, когда игрок может выбрать карту */
 .bunker-table td.selectable-cell {
   cursor: pointer;
 }
 .bunker-table td.selectable-cell:hover {
   background: rgba(214, 158, 46, 0.15);
 }
+
+/* Выбранная вами карта (зеленая рамка) */
 .bunker-table td.selected-for-pick {
   background: rgba(72, 187, 120, 0.2) !important;
   border: 2px solid #48bb78;
@@ -3289,16 +3289,19 @@ function renderAll() {
         const isSelected = isMe && isTurn && step === 'pick' && pendingPicks.includes(c.key);
         const canForceOpen = pendingActionTarget && pendingActionTarget.pickingStatFor === p.uid && !st.revealed;
         
-        // --- ЛОГИКА ЦВЕТОВ ---
+        // --- ЛОГИКА ЦВЕТОВ И СКРЫТИЯ ---
         let classes = ['table-cell-content'];
-        if (!canSee) {
-          // Карта скрыта от нас
-          classes.push('hidden-mode');
-        } else {
-          // Карта вскрыта кем угодно — она синяя для всех
+        
+        if (st.revealed) {
+          // 1. Карта вскрыта (кем угодно) — СИНЯЯ
           classes.push('revealed');
+        } else if (isMe) {
+          // 2. Карта закрыта, но это ВАША карта — ЗОЛОТАЯ
+          classes.push('my-hidden-card');
+        } else {
+          // 3. Карта закрыта, и это карта ДРУГОГО игрока — РАЗМЫТАЯ
+          classes.push('hidden-mode');
         }
-        // --------------------
         
         let style = 'cursor:default;';
         let clickHandler = '';
