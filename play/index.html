@@ -1553,6 +1553,82 @@ function getStatRussianName(statKey) {
   const found = (typeof CATEGORIES !== 'undefined') ? CATEGORIES.find(c => c.key === statKey) : null;
   return found ? found.label : (statKey || 'характеристику');
 }
+    // Универсальный парсер мета-тега [Эффект: команда:параметр]
+  const effectTagMatch = (actionText || '').match(/\[Эффект:\s*([^\]]+)\]/i);
+  if (effectTagMatch) {
+    const parts = effectTagMatch[1].trim().toLowerCase().split(':').map(s => s.trim());
+    const cmd = parts[0];
+    const param = parts[1] || '';
+
+    if (cmd === 'вскрыть_всем' && param) {
+      Object.values(state.players || {}).forEach(pl => {
+      if (!pl.exiled && pl.stats && pl.stats[param]) pl.stats[param].revealed = true;
+      });
+      pushActionNotif(state, ownerUid, ['ALL'], `⚡ Игрок «${owner.name}» раскрыл «${getStatRussianName(param)}» всех присутствующих!`);
+      return;
+    }
+
+    if (cmd === 'вскрыть_цели' && param && target && target.stats && target.stats[param]) {
+      target.stats[param].revealed = true;
+      pushActionNotif(state, ownerUid, [target.uid], `👁️ Игрок «${owner.name}» принудительно раскрыл вашу карту «${getStatRussianName(param)}»!`);
+      return;
+    }
+
+    if (cmd === 'обмен_собой' && param && owner && target && owner.stats[param] && target.stats[param]) {
+      const tmp = owner.stats[param].value;
+      owner.stats[param].value = target.stats[param].value;
+      target.stats[param].value = tmp;
+      pushActionNotif(state, ownerUid, [target.uid], `🔄 Игрок «${owner.name}» обменялся с вами картой «${getStatRussianName(param)}»!`);
+      return;
+    }
+
+    if (cmd === 'обмен_двоих' && param && target && target2 && target.stats[param] && target2.stats[param]) {
+      const tmp = target.stats[param].value;
+      target.stats[param].value = target2.stats[param].value;
+      target2.stats[param].value = tmp;
+      pushActionNotif(state, ownerUid, [target.uid, target2.uid], `🔀 Игрок «${owner.name}» поменял местами ваши карты «${getStatRussianName(param)}»!`);
+      return;
+    }
+
+    if (cmd === 'снять_стресс') {
+      const list = (param === 'обоим' && owner && target && owner.uid !== target.uid) ? [owner, target] : (target ? [target] : [owner]);
+      list.forEach(pl => {
+        if (!pl) return;
+        pl.trauma = 0;
+        if (pl.stats && pl.stats.phobia) {
+          pl.stats.phobia.value = '✨ Отсутствует (страх снят картой действия)';
+          pl.stats.phobia.revealed = true;
+        }
+      });
+      if (target && target.uid !== ownerUid) {
+        pushActionNotif(state, ownerUid, [target.uid], `💚 Игрок «${owner.name}» применил карту и снял с вас фобию и стресс!`);
+      }
+      return;
+    }
+
+    if (cmd === 'забрать_с_собой' && target) {
+      target.exiled = true;
+      pushActionNotif(state, ownerUid, [target.uid], `💥 Игрок «${owner.name}» применил карту и забрал вас в изгнание с собой!`);
+      return;
+    }
+
+    if (cmd === 'вернуть_изгнанного' && target) {
+      target.exiled = false;
+      pushActionNotif(state, ownerUid, ['ALL'], `👑 Игрок «${owner.name}» отменил изгнание и вернул «${target.name}» в убежище!`);
+      return;
+    }
+
+    if (cmd === 'щит_голосов' && owner) {
+      owner.immuneThisVote = true;
+      return;
+    }
+
+    if (cmd === 'молчать' && target) {
+      target.silencedThisRound = true;
+      pushActionNotif(state, ownerUid, [target.uid], `🤐 Игрок «${owner.name}» наложил на вас обет молчания на этот раунд!`);
+      return;
+    }
+  }
 function executeActionEffect(state, ownerUid, actionText, targetUids = []) {
   if (!actionText) return;
   const targets = Array.isArray(targetUids) ? targetUids : (targetUids ? [targetUids] : []);
@@ -2061,11 +2137,43 @@ function relieveStressFromSource(state, exiledUid, exiledName = 'угроза') 
   });
 }
 
-
 function evaluateCardStress(state, ownerUid, statKey, cardText) {
   if (!cardText) return;
   const lower = cardText.toLowerCase();
-
+  // Универсальный парсер мета-тега [Стресс: пугает / подозрительно / успокаивает]
+  const stressTagMatch = cardText.match(/\[Стресс:\s*([^\]]+)\]/i);
+  if (stressTagMatch) {
+    const sType = stressTagMatch[1].trim().toLowerCase();
+    const cleanReason = cardText.replace(/\s*\[Стресс:[^\]]+\]/gi, '').trim().slice(0, 28);
+    if (sType === 'пугает' && statKey !== 'phobia') {
+      addStressToPlayers(state, {
+        childAmount: 1.5,
+        paranoidAmount: 1.0,
+        filterFn: pl => pl.uid !== ownerUid,
+        reason: 'Жуткая карта: ' + cleanReason,
+        sourceUid: ownerUid
+      });
+      return;
+    }
+    if (sType === 'подозрительно') {
+      addStressToPlayers(state, {
+        childAmount: 0.5,
+        paranoidAmount: 1.0,
+        filterFn: pl => pl.uid !== ownerUid,
+        reason: 'Подозрительный факт: ' + cleanReason,
+        sourceUid: ownerUid
+      });
+      return;
+    }
+    if (sType === 'успокаивает') {
+      Object.values(state.players || {}).forEach(pl => {
+        if (!pl.exiled && pl.trauma > 0) {
+          pl.trauma = Math.max(0, +(pl.trauma - 1.0).toFixed(2));
+        }
+      });
+      return;
+    }
+  }
   //1 Жуткие карты пугают детей и параноиков, кроме случаев вскрытия чужой Фобии.
   if (statKey !== 'phobia') {
     const isShocking = /варп|киборг|андроид|нургл|мутант|маньяк|убийц|каннибал|шизофрен|психоз|труп|зараж|чум|радиац|проклят|демон|некро|безум|кровь|пыток/.test(lower);
@@ -2333,6 +2441,26 @@ function calculateFinalOutcome() {
       notes.push('⚠️ Тяжёлые вылазки: выходить наружу приходится обычным жителям без боевого опыта (-8%)');
     }
   }
+    // Универсальный парсер мета-тега [Финал: +10 | Текст для отчёта] во всех картах бункера и выживших
+  const allTextsToScan = [];
+  if (roomData && roomData.bunker) {
+    Object.values(roomData.bunker).forEach(val => { if (typeof val === 'string') allTextsToScan.push(val); });
+  }
+  survivors.forEach(p => {
+    if (p.stats) {
+      Object.values(p.stats).forEach(st => { if (st && st.value) allTextsToScan.push(`${p.name}: ${st.value}`); });
+    }
+  });
+
+  allTextsToScan.forEach(txt => {
+    const fMatch = txt.match(/\[Финал:\s*([+-]?\d+)\s*(?:\|\s*([^\]]+))?\]/i);
+    if (fMatch) {
+      const delta = parseInt(fMatch[1], 10);
+      const desc = (fMatch[2] || txt.replace(/\s*\[Финал:[^\]]+\]/gi, '')).trim();
+      chance += delta;
+      notes.push(`${delta >= 0 ? '✨' : '⚠️'} ${desc} (${delta >= 0 ? '+' + delta : delta}%)`);
+    }
+  });
     chance = Math.max(5, Math.min(99, chance));
 
   const verdict = chance >= 65
@@ -2736,6 +2864,9 @@ function showGameToast(text) {
     }
   }, 7000);
 }
+  function cleanCardTags(text) {
+  return (text || '').replace(/\s*\[[^\]]+\]/g, '').trim();
+}
 function renderAll() {
   if (!roomData) return;
   if (!roomData.players) roomData.players = {};
@@ -2915,7 +3046,7 @@ function renderAll() {
           ? 'cursor:pointer; border:1px solid #9f7aea; background:rgba(85,60,154,0.45);'
           : '';
 
-        const displayVal = canSee ? st.value : '🔒 Скрыто игроком';
+        const displayVal = canSee ? cleanCardTags(st.value) : '🔒 Скрыто игроком';
         const statusIcon = st.revealed ? '✅' : isSelected ? '✨ ВЫБРАНО' : canForceOpen ? '👁️ ВСКРЫТЬ' : '';
         const bioInfoBadge = (c.key === 'biology' && canSee && p.bioNote)
           ? `<span class="bio-tip-wrap" onclick="event.stopPropagation()">❗<span class="bio-tip-popup"><b style="color:#f6ad55;">🧬 Особенность расы:</b><br>${p.bioNote}</span></span>`
@@ -2942,7 +3073,7 @@ function renderAll() {
       if (act.used) actClasses.push('used');
       if (!canSeeAct) actClasses.push('secret-card');
 
-      const actText = canSeeAct ? act.value : '🔒 Секретная карта действия';
+      const actText = canSeeAct ? cleanCardTags(act.value) : '🔒 Секретная карта действия';
       const actLow = (act.value || '').toLowerCase();
       const isLastStandCard = /запасной план|забрать с собой|утащить за собой|если тебя изгоняют/.test(actLow);
       const isPostExileAllowed = isLastStandCard || /милость короля|отмени изгнание|отменить изгнание|верни его в/.test(actLow);
