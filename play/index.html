@@ -824,7 +824,8 @@ function shuffle(array) {
 
 async function leaveRoomToHome() {
   if (!confirm('Покинуть текущую комнату и вернуться на главную страницу портала?')) return;
-
+  localStorage.removeItem('bunker_last_room');
+  localStorage.removeItem('bunker_last_uid');
   if (syncInterval) clearInterval(syncInterval);
   if (localTimerInterval) clearInterval(localTimerInterval);
 
@@ -963,7 +964,8 @@ function enterGameScreen(code) {
   document.getElementById('lobbyOverlay').style.display = 'none';
   document.getElementById('roomBadge').textContent = `📋 Код: ${code} (ссылка)`;
   window.history.replaceState({}, '', `?room=${code}`);
-
+  localStorage.setItem('bunker_last_room', code);
+  localStorage.setItem('bunker_last_uid', myId);
   if (!syncInterval) {
     syncInterval = setInterval(async () => {
       if (isSaving || !roomCode) return;
