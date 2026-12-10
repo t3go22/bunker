@@ -3243,10 +3243,6 @@ function renderAll() {
 
     // --- Колонка 1: Игрок ---
     const tdName = document.createElement('td');
-    const turnBadge = isTurn ? `<span class="turn-badge" style="font-size:0.6rem; padding:2px 4px; margin-left:5px; vertical-align:middle;">${step === 'pick' ? '🤔 ВЫБИРАЕТ' : '🎤 ГОВОРИТ'}</span>` : '';
-    const silenceBadge = p.silencedThisRound ? `<span class="turn-badge" style="background:#742a2a; color:#feb2b2; font-size:0.6rem; padding:2px 4px; margin-left:5px;">🔇 МОЛЧИТ</span>` : '';
-    const meBadge = isMe ? `<span class="me-badge" style="margin-left:5px;">ВЫ</span>` : '';
-    
         // Психология (стресс)
     let traumaHtml = '';
     const bioRevealed = isMe || (p.stats && p.stats.biology && p.stats.biology.revealed) || phase.id === 'final';
