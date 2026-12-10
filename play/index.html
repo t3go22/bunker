@@ -875,7 +875,20 @@ function resolveBiologyCard(rawText) {
     bioNote = noteMatch[1].trim();
     cleanText = cleanText.replace(/\s*\([^()]+\)\s*$/, '').trim();
   }
-
+  // Короткие маркеры пола и возраста для любых сетингов: [F+], [M+], [f] (девочка), [m] (мальчик), [F-], [M-]
+  let forcedChild = null;
+  let forcedSterile = false;
+  const bioMarkerMatch = cleanText.match(/\[(F\+|M\+|f|m|F-|M-)\]/);
+  if (bioMarkerMatch) {
+    const tag = bioMarkerMatch[1];
+    cleanText = cleanText.replace(/\s*\[(F\+|M\+|f|m|F-|M-)\]/, '').trim();
+    if (tag === 'F+') { gender = 'F'; forcedChild = false; }
+    if (tag === 'M+') { gender = 'M'; forcedChild = false; }
+    if (tag === 'f') { gender = 'F'; forcedChild = true; }
+    if (tag === 'm') { gender = 'M'; forcedChild = true; }
+    if (tag === 'F-') { gender = 'F'; forcedChild = false; forcedSterile = true; }
+    if (tag === 'M-') { gender = 'M'; forcedChild = false; forcedSterile = true; }
+  }
   const lower = cleanText.toLowerCase();
   let gender = 'M';
   if (/женщина|девушка|девочка|бабушка|эльфийка|орчиха|отрыжка|жрица|травница/.test(lower)) {
@@ -2084,18 +2097,26 @@ function isBeastkin(player) {
   const bio = (player.stats.biology.value || '').toLowerCase();
   return /фурри|зверолюд|кото-|кошко-|лис|волк|волчиц|медвед|антропоморф/.test(bio);
 }
-
 function getSpecies(player) {
   if (!player || !player.stats || !player.stats.biology) return 'unknown';
-  const bio = (player.stats.biology.value || '').toLowerCase();
-  if (/сервитор|киборг|андроид|нургл|космодесант|астартес/.test(bio)) return 'sterile';
+  const rawBio = player.stats.biology.value || '';
+
+  // 1. Проверяем универсальный тег [Вид: название_группы] из карточки
+  const speciesTagMatch = rawBio.match(/\[Вид:\s*([^\]]+)\]/i);
+  if (speciesTagMatch) {
+    const tag = speciesTagMatch[1].trim().toLowerCase();
+    if (/стерильн|робот|нежить|голем|sterile/.test(tag)) return 'sterile';
+    return tag; // Вернёт любое слово из тега: 'гуманоид', 'орк', 'гном', 'улей' и т.д.
+  }
+
+  // 2. Запасной авто-поиск для старых паков без тега [Вид: ...]
+  const bio = rawBio.toLowerCase();
+  if (/сервитор|киборг|андроид|нургл|космодесант|астартес|\[f-\]|\[m-\]/.test(bio)) return 'sterile';
   if (isBeastkin(player)) return 'beastkin';
-  if (/полукровк|человек-эльф|полуэльф/.test(bio)) return 'half_elf';
-  if (/высший эльф|лесная эльф|светлая эльф|тёмный эльф|дроу|эльф/.test(bio)) return 'elf';
+  if (/полукровк|человек-эльф|полуэльф|высший эльф|лесная эльф|светлая эльф|тёмный эльф|дроу|эльф/.test(bio)) return 'human';
   if (/полуорк|орк|орчиха/.test(bio)) return 'orc';
   if (/гном|дварф|дуэргар/.test(bio)) return 'dwarf';
-  if (/человек|мужчина|женщина|парень|девушка|мальчик|девочка|дедушка|бабушка|скуф|гигачад|хикки|отрыжка/.test(bio)) return 'human';
-  return 'other';
+  return 'human';
 }
 
 function hasFurAllergy(player) {
@@ -2141,10 +2162,11 @@ function evaluateCardStress(state, ownerUid, statKey, cardText) {
   if (!cardText) return;
   const lower = cardText.toLowerCase();
   // Универсальный парсер мета-тега [Стресс: пугает / подозрительно / успокаивает]
-  const stressTagMatch = cardText.match(/\[Стресс:\s*([^\]]+)\]/i);
+    const stressTagMatch = cardText.match(/\[(?:Стресс:\s*)?(пугает|ужас|подозрительно|подозрение|успокаивает|успокоение)\]/i);
   if (stressTagMatch) {
-    const sType = stressTagMatch[1].trim().toLowerCase();
-    const cleanReason = cardText.replace(/\s*\[Стресс:[^\]]+\]/gi, '').trim().slice(0, 28);
+    const rawS = stressTagMatch[1].trim().toLowerCase();
+    const sType = (rawS === 'ужас') ? 'пугает' : (rawS === 'подозрение') ? 'подозрительно' : (rawS === 'успокоение') ? 'успокаивает' : rawS;
+    const cleanReason = cardText.replace(/\s*\[(?:Стресс:\s*)?(?:пугает|ужас|подозрительно|подозрение|успокаивает|успокоение)\]/gi, '').trim().slice(0, 28);
     if (sType === 'пугает' && statKey !== 'phobia') {
       addStressToPlayers(state, {
         childAmount: 1.5,
@@ -2302,7 +2324,7 @@ function calculateFinalOutcome() {
 
     const compatibleSpecies = Object.entries(speciesPairs)
       .filter(([_, counts]) => counts.M >= 1 && counts.F >= 1)
-      .map(([sp]) => sp === 'human' ? 'Люди / Эльфы' : sp === 'beastkin' ? 'Зверолюды' : sp === 'orc' ? 'Орки' : sp === 'dwarf' ? 'Гномы' : sp);
+      .map(([sp]) => sp === 'human' ? 'Люди / Гуманоиды' : sp === 'beastkin' ? 'Зверолюды' : sp === 'orc' ? 'Орки' : sp === 'dwarf' ? 'Гномы' : (sp.charAt(0).toUpperCase() + sp.slice(1)));
 
     const futureSpecies = Object.entries(speciesPairs)
       .filter(([_, counts]) => (counts.M + counts.kidsM) >= 1 && (counts.F + counts.kidsF) >= 1);
