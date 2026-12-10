@@ -2127,8 +2127,7 @@ function getSpecies(player) {
   if (player.isSterile) return 'sterile';
 
   const rawBio = player.stats.biology.value || '';
-  // ... остальной код без изменений ...
-}
+  
   // 1. Проверяем универсальный тег [Вид: название_группы] из карточки
   const speciesTagMatch = rawBio.match(/\[Вид:\s*([^\]]+)\]/i);
   if (speciesTagMatch) {
