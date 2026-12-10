@@ -3278,11 +3278,11 @@ function renderAll() {
     }
 
         // Формируем бейджи (ВЫ, ХОД, МОЛЧИТ)
+    // ✅ НОВЫЙ КОД, КОТОРЫЙ ДОЛЖЕН ОСТАТЬСЯ
     const meBadge = isMe ? `<span class="me-badge">ВЫ</span>` : '';
     const turnBadge = isTurn ? `<span class="turn-badge" style="background:#e05a47; color:#fff; font-size:0.65rem; padding:2px 6px;">${step === 'pick' ? '🤔 ВЫБИРАЕТ' : '🎤 ГОВОРИТ'}</span>` : '';
     const silenceBadge = p.silencedThisRound ? `<span class="turn-badge" style="background:#742a2a; color:#feb2b2; font-size:0.65rem; padding:2px 6px;">🔇 МОЛЧИТ</span>` : '';
     
-    // Собираем бейджи в одну строку
     const badgesHtml = (meBadge || turnBadge || silenceBadge) 
       ? `<div style="display:flex; gap:4px; margin-top:6px; flex-wrap:wrap;">${meBadge}${turnBadge}${silenceBadge}</div>` 
       : '';
