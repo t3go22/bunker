@@ -3055,14 +3055,13 @@ function renderAll() {
   if (!roomData) return;
   if (!roomData.players) roomData.players = {};
   if (!roomData.votes) roomData.votes = {};
-    // Проверка адресных уведомлений от карт действий
+
+  // --- 1. УВЕДОМЛЕНИЯ И ХОСТ ---
   const notif = roomData.lastNotification;
   if (notif && notif.id && notif.id !== lastShownNotifId) {
     lastShownNotifId = notif.id;
     const isForAll = Array.isArray(notif.targetUids) && notif.targetUids.includes('ALL');
     const isForMe = Array.isArray(notif.targetUids) && notif.targetUids.includes(myId);
-
-    // Показываем всем при массовом эффекте ('ALL'), либо только затронутому игроку (кроме инициатора)
     if (isForAll || (isForMe && notif.actorUid !== myId)) {
       showGameToast(notif.text);
     }
@@ -3070,6 +3069,7 @@ function renderAll() {
   const host = isHost();
   document.querySelectorAll('.host-only').forEach(el => el.style.display = host ? '' : 'none');
 
+  // --- 2. КАТАСТРОФА И БУНКЕР ---
   const cat = PACK.catastrophes[roomData.catIndex || 0];
   document.getElementById('catTitle').textContent = `Сценарий #${(roomData.catIndex || 0) + 1}: ${cat.title}`;
   document.getElementById('catText').textContent = cat.text;
@@ -3088,6 +3088,7 @@ function renderAll() {
     `;
   });
 
+  // --- 3. ФАЗА И ГОЛОСОВАНИЕ (Счетчики) ---
   const phase = PHASES[roomData.phaseIdx || 0];
   const isVotePhase = phase.id.startsWith('v');
   const votesObj = roomData.votes || {};
@@ -3110,7 +3111,9 @@ function renderAll() {
   }
 
   document.getElementById('phaseTitle').textContent = phase.title + stepHint;
-  document.getElementById('phaseDesc').innerHTML = phase.id === 'final'   ? phase.desc + calculateFinalOutcome()   : phase.desc;
+  document.getElementById('phaseDesc').innerHTML = phase.id === 'final' ? phase.desc + calculateFinalOutcome() : phase.desc;
+
+  // --- 4. ПРОМПТЫ КАРТ ДЕЙСТВИЙ ---
   if (pendingActionTarget) {
     let promptHtml = '';
     if (pendingActionTarget.pickingStatFor) {
@@ -3123,18 +3126,18 @@ function renderAll() {
       promptHtml = `<span>🎯 <b>Выберите цель${progressHint}:</b> ${pendingActionTarget.actionText}</span>`;
     }
     document.getElementById('phaseDesc').innerHTML = `
-      <div style="padding:10px; background:rgba(116,42,42,0.85); border:1px solid #f56565; border-radius:8px; color:#fff; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+      <div style="padding:10px; background:rgba(116,42,42,0.85); border:1px solid #f56565; border-radius:8px; color:#fff; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
         ${promptHtml}
         <button class="exile-btn" onclick="cancelActionTarget()">✕ Отменить выбор</button>
       </div>
     `;
   }
-      if (isVotePhase && !roomData.votesRevealed && !roomData.tieCandidates && canIVote) {
-      const votesObj = roomData.votes || {};
-      const skipCount = Object.values(votesObj).filter(v => v === 'SKIP').length;
-      const mySkip = votesObj[myId] === 'SKIP';
 
-      if (!roomData.freeSkipUsed) {
+  // --- 5. КНОПКА ПРОПУСКА ГОЛОСОВАНИЯ ---
+  if (isVotePhase && !roomData.votesRevealed && !roomData.tieCandidates && canIVote) {
+    const skipCount = Object.values(votesObj).filter(v => v === 'SKIP').length;
+    const mySkip = votesObj[myId] === 'SKIP';
+    if (!roomData.freeSkipUsed) {
       document.getElementById('phaseDesc').innerHTML += `
         <div style="margin-top:10px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
           <button class="vote-btn ${mySkip ? 'my-choice' : ''}" style="max-width:380px; background:${mySkip ? '#2b6cb0' : '#2d3748'}; border-color:#63b3ed;" onclick="castVote('SKIP')">
@@ -3150,6 +3153,7 @@ function renderAll() {
     }
   }
 
+  // --- 6. КНОПКИ УПРАВЛЕНИЯ (Таймер, Ходы) ---
   document.getElementById('nextPhaseBtn').style.display = host ? '' : 'none';
   document.querySelector('button[onclick="prevPhase()"]').style.display = host ? '' : 'none';
   document.getElementById('timerStartBtn').style.display = host ? '' : 'none';
@@ -3159,15 +3163,6 @@ function renderAll() {
   const badge = document.getElementById('seatsCounter');
   badge.textContent = `Мест: ${seats} | В игре: ${alive}`;
   badge.className = alive <= seats ? 'seats-badge done' : 'seats-badge';
-
-  const voteCounts = {};
-  let maxVotes = 0;
-  if (isVotePhase && roomData.votesRevealed) {
-    Object.values(votesObj).forEach(targetId => {
-      voteCounts[targetId] = (voteCounts[targetId] || 0) + 1;
-      if (voteCounts[targetId] > maxVotes) maxVotes = voteCounts[targetId];
-    });
-  }
 
   const isMyTurn = activePlayer && activePlayer.uid === myId;
   const canControlTurn = phase.limit > 0 && (host || isMyTurn);
@@ -3192,192 +3187,205 @@ function renderAll() {
     turnBtn.style.display = 'none';
   }
 
-  const grid = document.getElementById('playersGrid');
-  grid.innerHTML = '';
+  // --- 7. ВЫЗОВ ТАБЛИЦЫ ИГРОКОВ ---
+  renderPlayersTable();
+}
+  function renderPlayersTable() {
+  const thead = document.getElementById('playersThead');
+  const tbody = document.getElementById('playersTbody');
+  const list = getSortedPlayers();
+  const phase = PHASES[roomData.phaseIdx || 0];
+  const votesObj = roomData.votes || {};
+  const isVotePhase = phase.id.startsWith('v');
+  const step = roomData.turnStep || 'pick';
+  const host = isHost();
+  const activePlayer = list[roomData.activeTurnIdx || 0];
+  const canIVote = isVotePhase && !roomData.votesRevealed && roomData.players[myId] && !roomData.players[myId].exiled;
+  const aliveList = list.filter(p => !p.exiled);
 
+  const voteCounts = {};
+  let maxVotes = 0;
+  if (isVotePhase && roomData.votesRevealed) {
+    Object.values(votesObj).forEach(targetId => {
+      voteCounts[targetId] = (voteCounts[targetId] || 0) + 1;
+      if (voteCounts[targetId] > maxVotes) maxVotes = voteCounts[targetId];
+    });
+  }
+
+  // 1. Шапка таблицы
+  let headerHtml = '<tr><th style="min-width: 160px;">№ Имя</th>';
+  CATEGORIES.forEach(c => { headerHtml += `<th>${c.label}</th>`; });
+  headerHtml += '<th style="min-width: 140px;">⚡ Действие</th><th>Голос / Изгнание</th></tr>';
+  thead.innerHTML = headerHtml;
+
+  // 2. Тело таблицы
+  tbody.innerHTML = '';
   list.forEach((p, idx) => {
     const isMe = p.uid === myId;
     const isTurn = !p.exiled && phase.limit > 0 && idx === (roomData.activeTurnIdx || 0);
     const pVotes = voteCounts[p.uid] || 0;
     const isMostVoted = isVotePhase && roomData.votesRevealed && maxVotes > 0 && pVotes === maxVotes && !p.exiled;
-
-    const card = document.createElement('div');
-    card.className = `player-card ${p.exiled ? 'exiled' : ''} ${isTurn ? 'active-turn' : ''} ${isMostVoted ? 'most-voted' : ''}`;
-
-    let statsHtml = '';
-    if (!p.stats) {
-      statsHtml = `<div style="color: var(--muted); padding: 20px 0; text-align: center;">Ожидает начала раздачи...</div>`;
-    } else {
-      CATEGORIES.forEach(c => {
-        const st = p.stats[c.key];
-        const canSee = isMe || st.revealed;
-        const isSelected = isMe && isTurn && step === 'pick' && pendingPicks.includes(c.key);
-        const classes = ['stat-row'];
-        if (st.revealed) classes.push('revealed');
-        if (!canSee) classes.push('secret-card');
-        if (isSelected) classes.push('selected-pick');
-
-        if (isMe && isTurn && step === 'pick' && !st.revealed && !isSelected) {
-          if (!phase.onlyFirstTwo || c.key === 'biology' || c.key === 'profession') {
-            classes.push('allowed-pick');
-          }
-        }
-        const canForceOpen = pendingActionTarget && pendingActionTarget.pickingStatFor === p.uid && !st.revealed;
-        const clickHandler = canForceOpen
-          ? `confirmTargetStat('${p.uid}', '${c.key}')`
-          : `toggleSelectCard('${p.uid}', '${c.key}')`;
-        const forceStyle = canForceOpen
-          ? 'cursor:pointer; border:1px solid #9f7aea; background:rgba(85,60,154,0.45);'
-          : '';
-
-        const displayVal = canSee ? cleanCardTags(st.value) : '🔒 Скрыто игроком';
-        const statusIcon = st.revealed ? '✅' : isSelected ? '✨ ВЫБРАНО' : canForceOpen ? '👁️ ВСКРЫТЬ' : '';
-        const bioInfoBadge = (c.key === 'biology' && canSee && p.bioNote)
-          ? `<span class="bio-tip-wrap" onclick="event.stopPropagation()">❗<span class="bio-tip-popup"><b style="color:#f6ad55;">🧬 Особенность расы:</b><br>${p.bioNote}</span></span>`
-          : '';
-
-        statsHtml += `
-          <div class="${classes.join(' ')}" style="${forceStyle}" onclick="${clickHandler}">
-            <div class="stat-label" style="display:flex; align-items:center; width:100%;">
-              <span>${c.label} ${statusIcon}</span>
-              ${bioInfoBadge}
-            </div>
-            <div class="stat-value">${displayVal}</div>
-          </div>
-        `;
-      });
-    }
-
-    let actionHtml = '';
-    if (p.action) {
-      const act = p.action;
-      const canSeeAct = isMe || act.revealed || act.used;
-      const actClasses = ['stat-row', 'action-card'];
-      if (act.revealed) actClasses.push('revealed');
-      if (act.used) actClasses.push('used');
-      if (!canSeeAct) actClasses.push('secret-card');
-
-      const actText = canSeeAct ? cleanCardTags(act.value) : '🔒 Секретная карта действия';
-      const actLow = (act.value || '').toLowerCase();
-      const isLastStandCard = /запасной план|забрать с собой|утащить за собой|если тебя изгоняют/.test(actLow);
-      const isPostExileAllowed = isLastStandCard || /милость короля|отмени изгнание|отменить изгнание|верни его в/.test(actLow);
-      const lockedUntilExile = isLastStandCard && !p.exiled && !act.used;
-      const lockedAfterExile = p.exiled && !isPostExileAllowed && !act.used;
-      const isBtnLocked = act.used || lockedUntilExile || lockedAfterExile;
-
-      const btnText = act.used
-        ? '✓ Использовано'
-        : lockedUntilExile
-          ? '🔒 Только при изгнании'
-          : lockedAfterExile
-            ? '🔒 Недоступно (вы изгнаны)'
-            : 'Вскрыть и применить';
-
-      const useBtn = isMe
-        ? `<button class="use-action-btn" ${isBtnLocked ? 'disabled style="opacity:0.5; cursor:not-allowed;"' : ''} onclick="toggleActionUsed(event, '${p.uid}')">${btnText}</button>`
-        : '';
-
-      actionHtml = `
-        <div class="${actClasses.join(' ')}">
-          <div class="action-label"><span>⚡ Карта действия ${act.used ? '(Использована)' : ''}</span></div>
-          <div class="action-text">${actText}</div>
-          ${useBtn}
-        </div>
-      `;
-    }
     
-    let childTraumaHtml = '';
+    const tr = document.createElement('tr');
+    if (p.exiled) tr.style.opacity = '0.5';
+    if (isTurn) tr.style.background = 'rgba(246, 173, 85, 0.1)';
+    if (isMostVoted) tr.style.background = 'rgba(229, 62, 62, 0.15)';
+
+    // --- Колонка 1: Игрок ---
+    const tdName = document.createElement('td');
+    const turnBadge = isTurn ? `<span class="turn-badge" style="font-size:0.6rem; padding:2px 4px; margin-left:5px; vertical-align:middle;">${step === 'pick' ? '🤔 ВЫБИРАЕТ' : '🎤 ГОВОРИТ'}</span>` : '';
+    const silenceBadge = p.silencedThisRound ? `<span class="turn-badge" style="background:#742a2a; color:#feb2b2; font-size:0.6rem; padding:2px 4px; margin-left:5px;">🔇 МОЛЧИТ</span>` : '';
+    const meBadge = isMe ? `<span class="me-badge" style="margin-left:5px;">ВЫ</span>` : '';
+    
+    // Психология (стресс)
+    let traumaHtml = '';
     const bioRevealed = isMe || (p.stats && p.stats.biology && p.stats.biology.revealed) || phase.id === 'final';
     const phobiaText = (p.stats && p.stats.phobia && p.stats.phobia.value || '').toLowerCase();
     const healthText = (p.stats && p.stats.health && p.stats.health.value || '').toLowerCase();
     const phobiaRevealed = isMe || (p.stats && p.stats.phobia && p.stats.phobia.revealed) || phase.id === 'final';
     const healthRevealed = isMe || (p.stats && p.stats.health && p.stats.health.revealed) || phase.id === 'final';
-
     const paranoidVisible = (/параной/.test(phobiaText) && phobiaRevealed) || (/параной/.test(healthText) && healthRevealed);
     const allergyVisible = (/аллерги.*шерст|шерст.*аллерги/.test(phobiaText) && phobiaRevealed) || (/аллерги.*шерст|шерст.*аллерги/.test(healthText) && healthRevealed);
-
     const isVulnerableVisible = (p.isChild && bioRevealed) || paranoidVisible || allergyVisible;
-
-    const tr = p.trauma || 0;
+    const trCount = p.trauma || 0;
+    
     if (!p.exiled && isVulnerableVisible) {
-      const roleTag = hasFurAllergy(p) && !p.isChild && !isParanoid(p) ? 'Аллергия/Состояние' : 'Психика';
-      const trLabel = tr < 1.5
-        ? `💚 ${roleTag}: Норма (${tr})`
-        : tr < 2.5
-          ? `💛 ${roleTag}: Напряжение (${tr}/2.5)`
-          : `🧠 ${roleTag}: Критично (${tr})`;
-      const hostBtns = host
-        ? ` <button class="exile-btn" style="padding:2px 6px;" onclick="adjustChildTrauma('${p.uid}', -0.5)">-0.5</button>
-            <button class="exile-btn" style="padding:2px 6px;" onclick="adjustChildTrauma('${p.uid}', 0.5)">+0.5</button>`
-        : '';
-      const tipHistory = (p.stressLog && p.stressLog.length > 0)
-        ? 'Причины изменений:\n• ' + p.stressLog.join('\n• ')
-        : 'Пока нет факторов стресса или обострений.';
-      childTraumaHtml = `<div class="has-tip" data-tip="${tipHistory.replace(/"/g, '&quot;')}" style="margin-top:6px; padding:6px 10px; border-radius:6px; background:rgba(26,32,44,0.85); border:1px solid #4a5568; font-size:0.84rem; display:flex; justify-content:space-between; align-items:center;">
-        <span>${trLabel} ℹ️</span><div>${hostBtns}</div>
-      </div>`;
+      const roleTag = hasFurAllergy(p) && !p.isChild && !isParanoid(p) ? 'Аллергия' : 'Психика';
+      const trLabel = trCount < 1.5 ? `💚 Норма (${trCount})` : trCount < 2.5 ? `💛 Напряжение (${trCount}/2.5)` : `🧠 Критично (${trCount})`;
+      traumaHtml = `<div style="font-size:0.75rem; margin-top:4px; color:#a0aec0;">${trLabel}</div>`;
     }
-      let targetActionHtml = '';
-     if (pendingActionTarget) {
+
+    tdName.innerHTML = `
+      <div class="table-player-cell">
+        <div class="table-avatar" style="${p.exiled ? 'filter:grayscale(1);' : ''}">👤</div>
+        <div>
+          <div class="table-player-name ${p.exiled ? 'exiled' : ''}">${idx + 1}. ${p.name} ${meBadge} ${turnBadge} ${silenceBadge}</div>
+          <div style="font-size:0.7rem; color:var(--muted);">${p.exiled ? 'Изгнан' : 'В игре'}</div>
+          ${traumaHtml}
+        </div>
+      </div>
+    `;
+    tr.appendChild(tdName);
+
+    // --- Колонки 2+: Характеристики ---
+    CATEGORIES.forEach(c => {
+      const td = document.createElement('td');
+      const st = p.stats ? p.stats[c.key] : null;
+      
+      if (!st) {
+        td.innerHTML = `<span style="color:var(--muted); font-style:italic;">Ожидает...</span>`;
+      } else {
+        const canSee = isMe || st.revealed;
+        const isSelected = isMe && isTurn && step === 'pick' && pendingPicks.includes(c.key);
+        const canForceOpen = pendingActionTarget && pendingActionTarget.pickingStatFor === p.uid && !st.revealed;
+        
+        let classes = ['table-cell-content'];
+        if (canSee) classes.push('revealed'); else classes.push('hidden-mode');
+        
+        let style = 'cursor:default;';
+        let clickHandler = '';
+        
+        if (canForceOpen) {
+          style += 'cursor:pointer; border:1px solid #9f7aea; background:rgba(85,60,154,0.45); padding:4px; border-radius:4px;';
+          clickHandler = `onclick="confirmTargetStat('${p.uid}', '${c.key}')"`;
+        } else if (isMe && isTurn && step === 'pick' && !st.revealed) {
+          // Если сейчас ход игрока и карта закрыта — разрешаем клик
+          const isAllowed = !phase.onlyFirstTwo || c.key === 'biology' || c.key === 'profession';
+          if (isAllowed) {
+            td.classList.add('selectable-cell');
+            if (isSelected) td.classList.add('selected-for-pick');
+            style += 'cursor:pointer;';
+            clickHandler = `onclick="toggleSelectCard('${p.uid}', '${c.key}')"`;
+          }
+        }
+
+        // Бейдж особенностей биологии
+        const bioInfoBadge = (c.key === 'biology' && canSee && p.bioNote)
+          ? `<span class="bio-tip-wrap" style="margin-left:5px;" onclick="event.stopPropagation()">❗<span class="bio-tip-popup"><b style="color:#f6ad55;">🧬 Особенность:</b><br>${p.bioNote}</span></span>`
+          : '';
+
+        const displayVal = canSee ? cleanCardTags(st.value) : '🔒 Скрыто игроком';
+        
+        td.innerHTML = `
+          <div style="${style}" ${clickHandler} class="${classes.join(' ')}">
+            ${displayVal} ${bioInfoBadge}
+          </div>
+        `;
+      }
+      tr.appendChild(td);
+    });
+
+    // --- Колонка: Карта Действия ---
+    const tdAction = document.createElement('td');
+    if (p.action) {
+      const act = p.action;
+      const canSeeAct = isMe || act.revealed || act.used;
+      
+      // Логика кнопки
+      let btnHtml = '';
+      if (isMe) {
+        const actLow = (act.value || '').toLowerCase();
+        const isLastStandCard = /запасной план|забрать с собой|утащить за собой|если тебя изгоняют/.test(actLow);
+        const isPostExileAllowed = isLastStandCard || /милость короля|отмени изгнание|отменить изгнание|верни его в/.test(actLow);
+        const lockedUntilExile = isLastStandCard && !p.exiled && !act.used;
+        const lockedAfterExile = p.exiled && !isPostExileAllowed && !act.used;
+        const isBtnLocked = act.used || lockedUntilExile || lockedAfterExile;
+
+        const btnText = act.used ? '✓ Использовано' : lockedUntilExile ? '🔒 Только при изгнании' : lockedAfterExile ? '🔒 Недоступно' : 'Вскрыть и применить';
+        btnHtml = `<button class="table-action-btn" style="margin-top:4px; width:100%;" ${isBtnLocked ? 'disabled' : ''} onclick="toggleActionUsed(event, '${p.uid}')">${btnText}</button>`;
+      }
+
+      tdAction.innerHTML = `
+        <div style="font-size:0.8rem; color:#b794f4; line-height:1.3;">
+          ${canSeeAct ? cleanCardTags(act.value) : '🔒 Секретная карта действия'}
+        </div>
+        ${btnHtml}
+      `;
+    } else {
+      tdAction.innerHTML = `<span style="color:var(--muted);">—</span>`;
+    }
+    tr.appendChild(tdAction);
+
+    // --- Колонка: Кнопки (Голос / Изгнание) ---
+    const tdVote = document.createElement('td');
+    let voteActionHtml = '';
+    
+    // Голосование
+    if (isVotePhase && !p.exiled) {
+      const isInTie = !roomData.tieCandidates || roomData.tieCandidates.includes(p.uid);
+      if (p.immuneThisVote) {
+        voteActionHtml += `<div class="votes-result-badge" style="background:#1c3d2e; border-color:#38a169; color:#9ae6b4; margin-bottom:5px;">🛡️ Иммунитет</div>`;
+      } else if (!roomData.votesRevealed && canIVote && isInTie) {
+        const votedForHim = votesObj[myId] === p.uid;
+        voteActionHtml += `<button class="vote-btn ${votedForHim ? 'my-choice' : ''}" style="padding:4px; font-size:0.75rem; margin-bottom:5px;" onclick="castVote('${p.uid}')">${votedForHim ? '🎯 Ваш голос (отменить)' : '🗳 Голосовать'}</button>`;
+      } else if (roomData.votesRevealed && isInTie) {
+        voteActionHtml += `<div class="votes-result-badge" style="padding:3px; font-size:0.75rem; margin-bottom:5px;">Голосов: ${pVotes} ${isMostVoted ? '💀' : ''}</div>`;
+      }
+    }
+
+    // Действия хоста (Изгнание, Иммунитет)
+    const immuneBtn = (!p.exiled && (isMe || host)) ? `<button class="table-action-btn" style="background:${p.immuneThisVote ? '#2f855a' : '#2d3748'}; margin-bottom:4px; width:100%;" onclick="toggleRoundImmunity('${p.uid}')">🛡️ Иммунитет</button>` : '';
+    const exileBtn = host ? `<button class="table-action-btn ${p.exiled ? 'active' : ''}" style="width:100%;" onclick="toggleExile('${p.uid}')">${p.exiled ? 'Вернуть' : 'Изгнать'}</button>` : '';
+    
+    // Выбор цели для карты действия
+    if (pendingActionTarget) {
        const lowerAct = pendingActionTarget.actionText.toLowerCase();
        const isVeto = /вето|отмени.*изгнани|спаси/.test(lowerAct);
        const allowSelf = /включая себя|себя или/.test(lowerAct) && !/не включая|кроме себя/.test(lowerAct);
        const alreadyPicked = (pendingActionTarget.targets || []).includes(p.uid);
-       const canTargetThis = isVeto
-         ? p.exiled
-         : (!p.exiled && (allowSelf || p.uid !== pendingActionTarget.ownerUid));
+       const canTargetThis = isVeto ? p.exiled : (!p.exiled && (allowSelf || p.uid !== pendingActionTarget.ownerUid));
 
        if (alreadyPicked) {
-         targetActionHtml = `<div class="votes-result-badge" style="background:#22543d; border-color:#48bb78; color:#9ae6b4; margin-top:6px;">✅ Выбран первым — выберите второго игрока</div>`;
-       } else if (canTargetThis) {
-         targetActionHtml = `
-           <button class="vote-btn" style="background:#553c9a; border-color:#9f7aea; color:#fff; margin-top:6px;" onclick="confirmActionTarget('${p.uid}')">
-             🎯 Выбрать целью для карты действия
-           </button>
-         `;
+         voteActionHtml += `<div class="votes-result-badge" style="background:#22543d; border-color:#48bb78; color:#9ae6b4; margin-bottom:5px;">✅ Выбран</div>`;
+       } else if (canTargetThis && !pendingActionTarget.pickingStatFor) {
+         voteActionHtml += `<button class="table-action-btn" style="background:#553c9a; border-color:#9f7aea; color:#fff; width:100%; margin-bottom:5px;" onclick="confirmActionTarget('${p.uid}')">🎯 Выбрать целью</button>`;
        }
-     }
-
-    let voteHtml = '';
-    if (isVotePhase && !p.exiled) {
-      const isInTie = !roomData.tieCandidates || roomData.tieCandidates.includes(p.uid);
-      if (p.immuneThisVote) {
-        voteHtml = `<div class="votes-result-badge" style="background:#1c3d2e; border-color:#38a169; color:#9ae6b4;">🛡️ Иммунитет на этот раунд</div>`;
-      } else if (!roomData.votesRevealed && canIVote && isInTie) {
-        const votedForHim = votesObj[myId] === p.uid;
-        voteHtml = `
-          <button class="vote-btn ${votedForHim ? 'my-choice' : ''}" onclick="castVote('${p.uid}')">
-            ${votedForHim ? '🎯 Ваш голос против (отменить)' : '🗳 Голосовать против'}
-          </button>
-        `;
-      } else if (roomData.votesRevealed && isInTie) {
-        voteHtml = `<div class="votes-result-badge">Голосов против: ${pVotes} ${isMostVoted ? '💀' : ''}</div>`;
-      }
     }
 
-    const meBadge = isMe ? `<span class="me-badge">ВЫ</span>` : '';
-    const turnBadge = isTurn ? `<span class="turn-badge">${step === 'pick' ? '🤔 ВЫБИРАЕТ' : '🎤 ГОВОРИТ'}</span>` : '';
-    const silenceBadge = p.silencedThisRound ? `<span class="turn-badge" style="background:#742a2a; color:#feb2b2;">🔇 МОЛЧИТ</span>` : '';
-    const votedDot = (isVotePhase && !roomData.votesRevealed && votesObj[p.uid] && !p.exiled) ? `<span class="round-badge done">✓</span>` : '';
-    const immuneBtn = (!p.exiled && (isMe || host))
-      ? `<button class="exile-btn" style="background:${p.immuneThisVote ? '#2f855a' : '#2d3748'}; border-color:#48bb78;" title="Иммунитет на текущее голосование" onclick="toggleRoundImmunity('${p.uid}')">🛡️</button>`
-      : '';
-    const exileBtn = host ? `<button class="exile-btn" onclick="toggleExile('${p.uid}')">${p.exiled ? 'Вернуть' : 'Изгнать'}</button>` : '';
+    tdVote.innerHTML = voteActionHtml + immuneBtn + exileBtn;
+    tr.appendChild(tdVote);
 
-    card.innerHTML = `
-      <div class="player-header">
-        <span style="font-weight: bold; font-size: 1.05rem;">${p.name}</span>
-        <div style="display:flex; gap:5px; align-items:center;">
-          ${meBadge}${turnBadge}${silenceBadge}${votedDot}${immuneBtn}${exileBtn}
-        </div>
-      </div>
-      ${statsHtml}
-      ${actionHtml}
-      ${childTraumaHtml}
-      ${targetActionHtml}
-      ${voteHtml}
-    `;
-    grid.appendChild(card);
+    tbody.appendChild(tr);
   });
 }
 </script>
