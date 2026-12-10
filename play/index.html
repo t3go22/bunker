@@ -435,7 +435,133 @@
     from { opacity: 0; transform: translateX(40px) scale(0.95); }
     to { opacity: 1; transform: translateX(0) scale(1); }
   }
+/* Контейнер для таблицы с прокруткой */
+.table-responsive {
+  max-width: 1400px;
+  margin: 0 auto 40px;
+  overflow-x: auto;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+}
 
+/* Сама таблица */
+.bunker-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  min-width: 1200px; /* Чтобы на узких экранах была прокрутка, а не сжатие */
+}
+
+/* Заголовки таблицы */
+.bunker-table th {
+  background: #1a1e28;
+  color: var(--muted);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 12px 15px;
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.bunker-table th:last-child { border-right: none; }
+
+/* Ячейки таблицы */
+.bunker-table td {
+  padding: 12px 15px;
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  vertical-align: top;
+  font-size: 0.85rem;
+  color: var(--text);
+  line-height: 1.4;
+  transition: background 0.2s ease;
+}
+.bunker-table td:last-child { border-right: none; }
+
+/* Эффект при наведении на строку */
+.bunker-table tr:hover td {
+  background: rgba(45, 55, 72, 0.4);
+}
+
+/* Стили для имени и аватарки в первой колонке */
+.table-player-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 150px;
+}
+.table-avatar {
+  width: 32px; height: 32px;
+  background: #252a36;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.2rem;
+}
+.table-player-name {
+  font-weight: bold;
+  color: #fff;
+  font-size: 0.95rem;
+}
+.table-player-name.exiled {
+  color: #ff9999;
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+/* Стили для скрытых/открытых карт внутри ячеек */
+.table-cell-content {
+  background: transparent;
+  padding: 0;
+  border: none;
+  cursor: pointer;
+  display: block;
+  min-height: 20px;
+}
+.table-cell-content.revealed {
+  color: var(--text);
+}
+.table-cell-content.hidden-mode {
+  color: transparent;
+  text-shadow: 0 0 8px rgba(255,255,255,0.4);
+  user-select: none;
+}
+.table-cell-content.hidden-mode.revealed {
+  color: var(--text);
+  text-shadow: none;
+}
+
+/* Стили для кнопки изгнания в таблице */
+.table-action-btn {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.7rem;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.table-action-btn:hover {
+  background: #3a2024; border-color: #5c2b32; color: #ff9999;
+}
+.table-action-btn.active {
+  background: #5c2b32; border-color: #ff9999; color: #fff;
+}
+
+/* Стили для выбора карт (когда ход игрока) */
+.bunker-table td.selectable-cell {
+  cursor: pointer;
+}
+.bunker-table td.selectable-cell:hover {
+  background: rgba(214, 158, 46, 0.15);
+}
+.bunker-table td.selected-for-pick {
+  background: rgba(72, 187, 120, 0.2) !important;
+  border: 2px solid #48bb78;
+}
 </style>
   <script type="module">
   import * as webllm from "https://esm.run/@mlc-ai/web-llm";
@@ -521,7 +647,16 @@
   </div>
 </div>
 
-<div class="players-grid" id="playersGrid"></div>
+<div class="table-responsive">
+  <table class="bunker-table" id="playersTable">
+    <thead id="playersThead">
+      <!-- Заголовки будут генерироваться через JS -->
+    </thead>
+    <tbody id="playersTbody">
+      <!-- Строки игроков будут генерироваться через JS -->
+    </tbody>
+  </table>
+</div>
 <script src="../packs.js"></script>
 <script>
 
