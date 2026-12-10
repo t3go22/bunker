@@ -437,7 +437,6 @@
   }
 /* Контейнер для таблицы с прокруткой */
 .table-responsive {
-  max-width: 1400px;
   margin: 0 auto 40px;
   overflow-x: auto;
   background: var(--card-bg);
@@ -512,14 +511,19 @@
   opacity: 0.6;
 }
 
-/* Стили для скрытых/открытых карт внутри ячеек */
-.table-cell-content {
-  background: transparent;
-  padding: 0;
-  border: none;
-  cursor: pointer;
-  display: block;
-  min-height: 20px;
+/* Стиль для вскрытых карт в таблице */
+.table-cell-content.revealed {
+  background: rgba(72, 187, 120, 0.12); /* Легкий зеленый фон */
+  border-left: 3px solid #48bb78;       /* Зеленая полоска слева */
+  padding: 6px 8px;
+  border-radius: 4px;
+  color: #fff;
+}
+
+/* Стиль для ваших ЛИЧНЫХ вскрытых карт (чтобы отличать себя от других) */
+.my-revealed-card {
+  background: rgba(66, 153, 225, 0.15) !important; /* Синеватый фон */
+  border-left: 3px solid #4299e1 !important;       /* Синяя полоска */
 }
 .table-cell-content.revealed {
   color: var(--text);
@@ -3279,8 +3283,11 @@ function renderAll() {
         const isSelected = isMe && isTurn && step === 'pick' && pendingPicks.includes(c.key);
         const canForceOpen = pendingActionTarget && pendingActionTarget.pickingStatFor === p.uid && !st.revealed;
         
+        // --- НОВАЯ ЛОГИКА ДЛЯ КЛАССОВ ---
         let classes = ['table-cell-content'];
         if (canSee) classes.push('revealed'); else classes.push('hidden-mode');
+        if (isMe && st.revealed) classes.push('my-revealed-card'); // Добавляем синий фон для своих вскрытых карт
+        // ---------------------------------
         
         let style = 'cursor:default;';
         let clickHandler = '';
@@ -3289,7 +3296,6 @@ function renderAll() {
           style += 'cursor:pointer; border:1px solid #9f7aea; background:rgba(85,60,154,0.45); padding:4px; border-radius:4px;';
           clickHandler = `onclick="confirmTargetStat('${p.uid}', '${c.key}')"`;
         } else if (isMe && isTurn && step === 'pick' && !st.revealed) {
-          // Если сейчас ход игрока и карта закрыта — разрешаем клик
           const isAllowed = !phase.onlyFirstTwo || c.key === 'biology' || c.key === 'profession';
           if (isAllowed) {
             td.classList.add('selectable-cell');
@@ -3299,12 +3305,15 @@ function renderAll() {
           }
         }
 
-        // Бейдж особенностей биологии
+        // Бейдж особенностей биологии (оставляем как было)
         const bioInfoBadge = (c.key === 'biology' && canSee && p.bioNote)
           ? `<span class="bio-tip-wrap" style="margin-left:5px;" onclick="event.stopPropagation()">❗<span class="bio-tip-popup"><b style="color:#f6ad55;">🧬 Особенность:</b><br>${p.bioNote}</span></span>`
           : '';
 
-        const displayVal = canSee ? cleanCardTags(st.value) : '🔒 Скрыто игроком';
+        // --- ДОБАВЛЯЕМ ИКОНКУ ДЛЯ СВОИХ КАРТ ---
+        const displayVal = canSee 
+          ? cleanCardTags(st.value) + (isMe && st.revealed ? ' <span style="font-size:0.7rem; color:#90cdf4; margin-left:5px;" title="Эту карту видят все">👁️</span>' : '') 
+          : '🔒 Скрыто игроком';
         
         td.innerHTML = `
           <div style="${style}" ${clickHandler} class="${classes.join(' ')}">
