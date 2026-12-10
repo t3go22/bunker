@@ -3326,7 +3326,7 @@ function renderAll() {
 
         // --- ДОБАВЛЯЕМ ИКОНКУ ДЛЯ СВОИХ КАРТ ---
         const displayVal = canSee 
-          ? cleanCardTags(st.value) + (isMe && st.revealed ? ' <span style="font-size:0.7rem; color:#90cdf4; margin-left:5px;" title="Эту карту видят все">👁️</span>' : '') 
+          ? cleanCardTags(st.value) 
           : '🔒 Скрыто игроком';
         
         td.innerHTML = `
