@@ -112,6 +112,67 @@
         <option value="fantasy">⚔️ Тёмное Фэнтези и Вылазки</option>
         <option value="custom">🛠 Мой сохранённый пак</option>
       </select>
+      <details style="margin: 12px 0 16px; background: rgba(23, 28, 38, 0.85); border: 1px solid #4a5568; border-radius: 10px; padding: 10px 14px; color: #e2e8f0; font-size: 0.88rem; line-height: 1.5;">
+  <summary style="cursor: pointer; font-weight: 700; color: #f6ad55; user-select: none; outline: none;">
+    📖 Шпаргалка по умным тегам для создания своего пака (нажмите, чтобы раскрыть)
+  </summary>
+  <div style="margin-top: 12px; display: grid; gap: 12px; border-top: 1px solid #2d3748; padding-top: 12px;">
+    <div style="color: #cbd5e0; font-size: 0.84rem;">
+      💡 Все теги в квадратных скобках <code>[...]</code> <b>автоматически скрываются</b> от игроков на экране, но считываются движком игры для расчёта стресса, совместимости рас, эффектов и финала.
+    </div>
+
+    <div>
+      <div style="font-weight: 700; color: #90cdf4; margin-bottom: 4px;">1. 🧬 Биология (пол, возраст, особенности и вид для продолжения рода)</div>
+      <ul style="margin-left: 18px; color: #e2e8f0; font-size: 0.84rem;">
+        <li><code>[18-45]</code> — случайный возраст в заданном диапазоне (например: <code>Высший эльф [80-700]</code>).</li>
+        <li><code>(Описание)</code> в конце строки — всплывающая подсказка по кнопке <b>«❗»</b> в углу карточки.</li>
+        <li><code>[F+]</code> / <code>[M+]</code> — взрослый персонаж (женский / мужской пол), способный к продолжению рода.</li>
+        <li><code>[f]</code> / <code>[m]</code> — ребёнок (девочка / мальчик): требует защиты, но в долгих сценариях вырастает.</li>
+        <li><code>[F-]</code> / <code>[M-]</code> — пожилой или стерильный персонаж (не участвует в продолжении рода).</li>
+        <li><code>[Вид: название]</code> — группа совместимости видов в финале (например: <code>[Вид: гуманоид]</code>, <code>[Вид: орк]</code>, <code>[Вид: стерильный]</code>). Одинаковый тег = пара совместима.</li>
+      </ul>
+    </div>
+
+    <div>
+      <div style="font-weight: 700; color: #feb2b2; margin-bottom: 4px;">2. 🧠 Влияние на психику и стресс (для любых карточек)</div>
+      <ul style="margin-left: 18px; color: #e2e8f0; font-size: 0.84rem;">
+        <li><code>[ужас]</code> или <code>[Стресс: пугает]</code> — пугает детей и параноиков при вскрытии карты.</li>
+        <li><code>[подозрение]</code> или <code>[Стресс: подозрительно]</code> — вызывает тревогу у параноиков.</li>
+        <li><code>[успокоение]</code> или <code>[Стресс: успокаивает]</code> — снимает стресс у всей команды при вскрытии.</li>
+      </ul>
+    </div>
+
+    <div>
+      <div style="font-weight: 700; color: #9ae6b4; margin-bottom: 4px;">3. 🏆 Влияние на процент выживания в Финале (предметы, болезни, бункер)</div>
+      <ul style="margin-left: 18px; color: #e2e8f0; font-size: 0.84rem;">
+        <li><code>[Финал: +10 | Текст отчёта]</code> — добавляет или отнимает проценты в финале (например: <code>Генератор [Финал: +12 | Генератор спас убежище от холода]</code> или <code>Чума [Финал: -15 | Вспышка болезни]</code>).</li>
+      </ul>
+    </div>
+
+    <div>
+      <div style="font-weight: 700; color: #d6bcfa; margin-bottom: 4px;">4. ⚡ Команды для Карт действий (<code>actions</code>)</div>
+      <ul style="margin-left: 18px; color: #e2e8f0; font-size: 0.84rem;">
+        <li><code>[Эффект: вскрыть_всем:health]</code> — открывает выбранную категорию у всех игроков (<code>biology</code>, <code>profession</code>, <code>health</code>, <code>hobby</code>, <code>phobia</code>, <code>fact</code>, <code>genetics</code>, <code>heavyBaggage</code>, <code>backpack</code>).</li>
+        <li><code>[Эффект: вскрыть_цели:genetics]</code> — принудительно открывает карту выбранного соперника.</li>
+        <li><code>[Эффект: обмен_собой:profession]</code> — меняет вашу карту на карту выбранного игрока.</li>
+        <li><code>[Эффект: обмен_двоих:biology]</code> — меняет местами карты двух выбранных игроков.</li>
+        <li><code>[Эффект: снять_стресс]</code> или <code>[Эффект: снять_стресс:обоим]</code> — убирает фобию и обнуляет стресс.</li>
+        <li><code>[Эффект: забрать_с_собой]</code> — уносит выбранного игрока в изгнание вместе с вами.</li>
+        <li><code>[Эффект: вернуть_изгнанного]</code> — отменяет изгнание и возвращает игрока в бункер.</li>
+        <li><code>[Эффект: щит_голосов]</code> — отменяет все голоса против вас на текущем голосовании.</li>
+        <li><code>[Эффект: молчать]</code> — запрещает выбранному игроку говорить в этом раунде.</li>
+      </ul>
+    </div>
+
+    <div>
+      <div style="font-weight: 700; color: #fbd38d; margin-bottom: 4px;">5. 🌍 Условия сценариев катастроф (<code>catastrophes</code>)</div>
+      <ul style="margin-left: 18px; color: #e2e8f0; font-size: 0.84rem;">
+        <li><code>[Условие финала: Требуется продолжение рода]</code> — в финале проверяется наличие совместимой пары для возрождения цивилизации.</li>
+        <li><code>[Условие финала: Нужна вылазка наружу]</code> — в финале проверяется наличие боеспособных и здоровых разведчиков для выхода на поверхность.</li>
+      </ul>
+    </div>
+  </div>
+</details>
       <select id="catSelect" onchange="refreshContent()">
         <option value="catastrophes">🔥 Сценарии катастроф</option>
         <option value="bunkerSize">📐 Бункер: Размер</option>
