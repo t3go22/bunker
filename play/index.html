@@ -511,28 +511,34 @@
   opacity: 0.6;
 }
 
-/* Стиль для вскрытых карт в таблице */
+/* Вскрытая карта (одна на всех) */
 .table-cell-content.revealed {
-  background: rgba(72, 187, 120, 0.12); /* Легкий зеленый фон */
-  border-left: 3px solid #48bb78;       /* Зеленая полоска слева */
-  padding: 6px 8px;
-  border-radius: 4px;
-  color: #fff;
-}
-
-/* Стиль для ваших ЛИЧНЫХ вскрытых карт (чтобы отличать себя от других) */
-.my-revealed-card {
   background: rgba(66, 153, 225, 0.15) !important; /* Синеватый фон */
   border-left: 3px solid #4299e1 !important;       /* Синяя полоска */
+  padding: 6px 8px;
+  border-radius: 4px;
+  color: #e2e8f0;
 }
+/* 1. Стиль для ВСЕХ вскрытых карт (синий) */
 .table-cell-content.revealed {
-  color: var(--text);
+  background: rgba(66, 153, 225, 0.15) !important; /* Легкий синий фон */
+  border-left: 3px solid #4299e1 !important;       /* Синяя полоска слева */
+  padding: 6px 8px;
+  border-radius: 4px;
+  color: #e2e8f0;
 }
+
+/* 2. Стиль для скрытых карт (темный) */
 .table-cell-content.hidden-mode {
+  background: rgba(30, 35, 48, 0.5);
   color: transparent;
   text-shadow: 0 0 8px rgba(255,255,255,0.4);
   user-select: none;
+  padding: 6px 8px;
+  border-radius: 4px;
 }
+
+/* 3. Если скрытая карта должна быть видна владельцу (возвращаем текст) */
 .table-cell-content.hidden-mode.revealed {
   color: var(--text);
   text-shadow: none;
@@ -3283,11 +3289,16 @@ function renderAll() {
         const isSelected = isMe && isTurn && step === 'pick' && pendingPicks.includes(c.key);
         const canForceOpen = pendingActionTarget && pendingActionTarget.pickingStatFor === p.uid && !st.revealed;
         
-        // --- НОВАЯ ЛОГИКА ДЛЯ КЛАССОВ ---
+        // --- ЛОГИКА ЦВЕТОВ ---
         let classes = ['table-cell-content'];
-        if (canSee) classes.push('revealed'); else classes.push('hidden-mode');
-        if (isMe && st.revealed) classes.push('my-revealed-card'); // Добавляем синий фон для своих вскрытых карт
-        // ---------------------------------
+        if (!canSee) {
+          // Карта скрыта от нас
+          classes.push('hidden-mode');
+        } else {
+          // Карта вскрыта кем угодно — она синяя для всех
+          classes.push('revealed');
+        }
+        // --------------------
         
         let style = 'cursor:default;';
         let clickHandler = '';
