@@ -3247,13 +3247,14 @@ function renderAll() {
     const silenceBadge = p.silencedThisRound ? `<span class="turn-badge" style="background:#742a2a; color:#feb2b2; font-size:0.6rem; padding:2px 4px; margin-left:5px;">🔇 МОЛЧИТ</span>` : '';
     const meBadge = isMe ? `<span class="me-badge" style="margin-left:5px;">ВЫ</span>` : '';
     
-    // Психология (стресс)
+        // Психология (стресс)
     let traumaHtml = '';
     const bioRevealed = isMe || (p.stats && p.stats.biology && p.stats.biology.revealed) || phase.id === 'final';
     const phobiaText = (p.stats && p.stats.phobia && p.stats.phobia.value || '').toLowerCase();
     const healthText = (p.stats && p.stats.health && p.stats.health.value || '').toLowerCase();
     const phobiaRevealed = isMe || (p.stats && p.stats.phobia && p.stats.phobia.revealed) || phase.id === 'final';
     const healthRevealed = isMe || (p.stats && p.stats.health && p.stats.health.revealed) || phase.id === 'final';
+    
     const paranoidVisible = (/параной/.test(phobiaText) && phobiaRevealed) || (/параной/.test(healthText) && healthRevealed);
     const allergyVisible = (/аллерги.*шерст|шерст.*аллерги/.test(phobiaText) && phobiaRevealed) || (/аллерги.*шерст|шерст.*аллерги/.test(healthText) && healthRevealed);
     const isVulnerableVisible = (p.isChild && bioRevealed) || paranoidVisible || allergyVisible;
@@ -3262,15 +3263,37 @@ function renderAll() {
     if (!p.exiled && isVulnerableVisible) {
       const roleTag = hasFurAllergy(p) && !p.isChild && !isParanoid(p) ? 'Аллергия' : 'Психика';
       const trLabel = trCount < 1.5 ? `💚 Норма (${trCount})` : trCount < 2.5 ? `💛 Напряжение (${trCount}/2.5)` : `🧠 Критично (${trCount})`;
-      traumaHtml = `<div style="font-size:0.75rem; margin-top:4px; color:#a0aec0;">${trLabel}</div>`;
+      
+      // Собираем историю стресса для подсказки
+      const tipHistory = (p.stressLog && p.stressLog.length > 0)
+        ? 'Причины изменений:\n• ' + p.stressLog.join('\n• ')
+        : 'Пока нет факторов стресса или обострений.';
+
+      // Оборачиваем в has-tip для красивого всплывающего окна
+      traumaHtml = `
+        <div class="has-tip" data-tip="${tipHistory.replace(/"/g, '&quot;')}" style="font-size:0.75rem; margin-top:4px; color:#a0aec0; cursor:help; display:inline-block; border-bottom:1px dashed #4a5568;">
+          ${trLabel} ℹ️
+        </div>
+      `;
     }
+
+        // Формируем бейджи (ВЫ, ХОД, МОЛЧИТ)
+    const meBadge = isMe ? `<span class="me-badge">ВЫ</span>` : '';
+    const turnBadge = isTurn ? `<span class="turn-badge" style="background:#e05a47; color:#fff; font-size:0.65rem; padding:2px 6px;">${step === 'pick' ? '🤔 ВЫБИРАЕТ' : '🎤 ГОВОРИТ'}</span>` : '';
+    const silenceBadge = p.silencedThisRound ? `<span class="turn-badge" style="background:#742a2a; color:#feb2b2; font-size:0.65rem; padding:2px 6px;">🔇 МОЛЧИТ</span>` : '';
+    
+    // Собираем бейджи в одну строку
+    const badgesHtml = (meBadge || turnBadge || silenceBadge) 
+      ? `<div style="display:flex; gap:4px; margin-top:6px; flex-wrap:wrap;">${meBadge}${turnBadge}${silenceBadge}</div>` 
+      : '';
 
     tdName.innerHTML = `
       <div class="table-player-cell">
-        <div class="table-avatar" style="${p.exiled ? 'filter:grayscale(1);' : ''}">👤</div>
-        <div>
-          <div class="table-player-name ${p.exiled ? 'exiled' : ''}">${idx + 1}. ${p.name} ${meBadge} ${turnBadge} ${silenceBadge}</div>
-          <div style="font-size:0.7rem; color:var(--muted);">${p.exiled ? 'Изгнан' : 'В игре'}</div>
+        <div class="table-avatar" style="${p.exiled ? 'filter:grayscale(1); opacity:0.5;' : ''}">👤</div>
+        <div style="display:flex; flex-direction:column;">
+          <div class="table-player-name ${p.exiled ? 'exiled' : ''}">${idx + 1}. ${p.name}</div>
+          <div style="font-size:0.7rem; color:var(--muted); margin-top:2px;">${p.exiled ? 'Изгнан' : 'В игре'}</div>
+          ${badgesHtml}
           ${traumaHtml}
         </div>
       </div>
