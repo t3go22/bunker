@@ -869,44 +869,58 @@ function resolveBiologyCard(rawText) {
   let cleanText = (rawText || '').trim();
   let bioNote = '';
 
-  // Вырезаем описание способностей из последних круглых скобок (...) в конце карточки
+  // 1. Вырезаем описание способностей из последних круглых скобок (...)
   const noteMatch = cleanText.match(/\(([^()]+)\)\s*$/);
   if (noteMatch) {
     bioNote = noteMatch[1].trim();
     cleanText = cleanText.replace(/\s*\([^()]+\)\s*$/, '').trim();
   }
-  // Короткие маркеры пола и возраста для любых сетингов: [F+], [M+], [f] (девочка), [m] (мальчик), [F-], [M-]
-  let forcedChild = null;
+
+  // 2. Читаем маркеры пола/возраста/стерильности: [F+], [M+], [f], [m], [F-], [M-]
+  //    ВАЖНО: объявляем gender ДО использования!
+  let gender = 'M';
+  let forcedChild = null;      // null = не задано тегом, true = ребёнок, false = взрослый
   let forcedSterile = false;
+
   const bioMarkerMatch = cleanText.match(/\[(F\+|M\+|f|m|F-|M-)\]/);
   if (bioMarkerMatch) {
     const tag = bioMarkerMatch[1];
     cleanText = cleanText.replace(/\s*\[(F\+|M\+|f|m|F-|M-)\]/, '').trim();
     if (tag === 'F+') { gender = 'F'; forcedChild = false; }
     if (tag === 'M+') { gender = 'M'; forcedChild = false; }
-    if (tag === 'f') { gender = 'F'; forcedChild = true; }
-    if (tag === 'm') { gender = 'M'; forcedChild = true; }
+    if (tag === 'f')  { gender = 'F'; forcedChild = true;  }
+    if (tag === 'm')  { gender = 'M'; forcedChild = true;  }
     if (tag === 'F-') { gender = 'F'; forcedChild = false; forcedSterile = true; }
     if (tag === 'M-') { gender = 'M'; forcedChild = false; forcedSterile = true; }
   }
+
   const lower = cleanText.toLowerCase();
-  let gender = 'M';
-  if (/женщина|девушка|девочка|бабушка|эльфийка|орчиха|отрыжка|жрица|травница/.test(lower)) {
-    gender = 'F';
+
+  // 3. Если тег пола НЕ задан — определяем по словам в тексте
+  if (!bioMarkerMatch) {
+    if (/женщина|девушка|девочка|бабушка|эльфийка|орчиха|отрыжка|жрица|травница/.test(lower)) {
+      gender = 'F';
+    }
   }
 
-  // Проверяем заданный в квадратных скобках диапазон возраста [мин-макс]
+  // 4. Возраст
   let extractedAge = null;
-   const rangeMatch = cleanText.match(/(?:\{age:|\[)\s*(\d+)\s*[-–]\s*(\d+)\s*(?:\}|\])/i);
+
+  // 4a. Диапазон [мин-макс] или {age: мин-макс}
+  const rangeMatch = cleanText.match(/(?:\{age:|\[)\s*(\d+)\s*[-–]\s*(\d+)\s*(?:\}|\])/i);
   if (rangeMatch) {
     const minAge = parseInt(rangeMatch[1], 10);
     const maxAge = parseInt(rangeMatch[2], 10);
     extractedAge = Math.floor(Math.random() * (maxAge - minAge + 1)) + minAge;
     cleanText = cleanText.replace(/,?\s*(?:\{age:|\[)\s*\d+\s*[-–]\s*\d+\s*(?:\}|\])/i, '').trim();
   } else {
+    // 4b. Явное число «X лет/года/год»
     const ageMatch = cleanText.match(/(\d+)\s*(?:год|года|лет)/i);
     if (ageMatch) {
       extractedAge = parseInt(ageMatch[1], 10);
+    } else if (forcedChild === true) {
+      // Тег [f]/[m] — значит ребёнок, даём 6–13 лет
+      extractedAge = Math.floor(Math.random() * 8) + 6;
     } else if (/мальчик|девочка/.test(lower)) {
       extractedAge = Math.floor(Math.random() * 8) + 6;
     } else if (/парень|девушка/.test(lower)) {
@@ -928,13 +942,19 @@ function resolveBiologyCard(rawText) {
     ? cleanText
     : `${cleanText}, ${extractedAge} ${ageWord}`;
 
+  // 5. Ребёнок ли персонаж
   const isRobotOrInorganic = /киборг|андроид|сервитор|робот/.test(lower);
+  // Если тег явно сказал «ребёнок» — верим тегу. Иначе — по возрасту.
+  const isChild = (forcedChild === true) || (forcedChild === null && extractedAge <= 14 && !isRobotOrInorganic);
+
   return {
     text: resolvedText,
     note: bioNote,
     age: extractedAge,
     gender,
-    isChild: extractedAge <= 14 && !isRobotOrInorganic
+    isChild,
+    isSterile: forcedSterile,        // ✅ пробрасываем стерильность из тега
+    hasForcedGender: !!bioMarkerMatch // ✅ пригодится в getSpecies
   };
 }
 
@@ -1214,6 +1234,7 @@ if (/анорекс|дистроф/.test(healthLow) && /полн|толст|кр
         stressSources: {},
         immuneThisVote: false,
         silencedThisRound: false,
+        isSterile: bioInfo.isSterile || false,   // ✅
         stats,
         action: { value: actionDeck[idx % actionDeck.length], revealed: false, used: false }
       };
@@ -1723,6 +1744,7 @@ function executeActionEffect(state, ownerUid, actionText, targetUids = []){
         recipient.age = bioInfo.age;
         recipient.gender = bioInfo.gender;
         recipient.isChild = bioInfo.isChild;
+        recipient.isSterile = bioInfo.isSterile || false;  // ✅
 
         // Снимаем с других игроков старый страх, если источник перебросил пугающую Биологию
         relieveStressFromSource(state, recipient.uid, recipient.name);
@@ -2100,8 +2122,13 @@ function isBeastkin(player) {
 }
 function getSpecies(player) {
   if (!player || !player.stats || !player.stats.biology) return 'unknown';
-  const rawBio = player.stats.biology.value || '';
 
+  // ✅ Если карточка помечена как стерильная — сразу возвращаем sterile
+  if (player.isSterile) return 'sterile';
+
+  const rawBio = player.stats.biology.value || '';
+  // ... остальной код без изменений ...
+}
   // 1. Проверяем универсальный тег [Вид: название_группы] из карточки
   const speciesTagMatch = rawBio.match(/\[Вид:\s*([^\]]+)\]/i);
   if (speciesTagMatch) {
