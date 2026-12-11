@@ -759,22 +759,28 @@ try {
 
 function switchPresetPack() {
   const val = document.getElementById('presetSelect').value;
-  if (val === 'multiverse') {
-    Object.assign(PACK, JSON.parse(JSON.stringify(DEFAULT_PACK)));
-  } else if (val === 'classic') {
-    Object.assign(PACK, JSON.parse(JSON.stringify(CLASSIC_PACK)));
-  } else if (val === 'fantasy') {
-    Object.assign(PACK, JSON.parse(JSON.stringify(FANTASY_PACK)));
-       } else if (val === 'newyear') {
-    Object.assign(PACK, JSON.parse(JSON.stringify(NewYearsMadness)));
-  } else if (val === 'custom') {
-    const saved = localStorage.getItem('bunker_custom_pack');
-    if (saved) {
-      Object.assign(PACK, JSON.parse(saved));
-    } else {
-      alert('У тебя пока нет сохранённого пака в Конструкторе. Загружен авторский пак.');
-      document.getElementById('presetSelect').value = 'multiverse';
+  
+  try {
+    if (val === 'multiverse') {
+      Object.assign(PACK, JSON.parse(JSON.stringify(DEFAULT_PACK)));
+    } else if (val === 'classic') {
+      Object.assign(PACK, JSON.parse(JSON.stringify(CLASSIC_PACK)));
+    } else if (val === 'fantasy') {
+      Object.assign(PACK, JSON.parse(JSON.stringify(FANTASY_PACK)));
+    } else if (val === 'newyear') {
+      Object.assign(PACK, JSON.parse(JSON.stringify(NewYearsMadness)));
+    } else if (val === 'custom') {
+      const saved = localStorage.getItem('bunker_custom_pack');
+      if (saved) {
+        Object.assign(PACK, JSON.parse(saved));
+      } else {
+        alert('У тебя пока нет сохранённого пака в Конструкторе. Загружен авторский пак.');
+        document.getElementById('presetSelect').value = 'multiverse';
+        Object.assign(PACK, JSON.parse(JSON.stringify(DEFAULT_PACK))); // Возвращаем дефолтный пак
+      }
     }
+  } catch (e) {
+    console.error("Ошибка при загрузке пака:", e);
   }
 }
 
