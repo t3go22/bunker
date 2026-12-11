@@ -35,13 +35,26 @@
   color: var(--text);
   }
 
-  header {
+    header {
     max-width: 1400px; margin: 0 auto 20px;
-    display: flex; flex-wrap: wrap; gap: 15px; justify-content: space-between; align-items: center;
-    background: var(--card-bg); padding: 15px 60px; border-radius: 12px; border: 1px solid var(--border);
+    display: flex; flex-direction: column; /* Меняем направление на колонку */
+    gap: 15px; align-items: center; /* Центрируем всё по горизонтали */
+    background: var(--card-bg); padding: 20px; border-radius: 12px; border: 1px solid var(--border);
   }
-  h1 { font-size: 1.4rem; color: var(--accent); letter-spacing: 1px; }
-  .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  
+  /* Делаем заголовок строго по центру */
+  header h1 {
+    font-size: 1.6rem; color: var(--accent); letter-spacing: 1px;
+    margin: 0; text-align: center;
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+  }
+  
+  /* Блок с кнопками теперь будет под заголовком */
+  .controls { 
+    display: flex; gap: 10px; flex-wrap: wrap; 
+    align-items: center; justify-content: center; /* Центрируем кнопки */
+    width: 100%;
+  }
   .seats-badge {
     background: #1f2d3d; border: 1px solid #2c5282; color: #90cdf4;
     padding: 7px 12px; border-radius: 8px; font-weight: 600; font-size: 0.9rem;
@@ -619,10 +632,15 @@
   </div>
 </div>
 
-<header>
-  <h1 onclick="leaveRoomToHome()" title="Выйти из комнаты на главную страницу" style="cursor: pointer; transition: opacity 0.15s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'"><img src="/favicon.png?v=2" alt="Логотип" style="width:28px; height:28px; vertical-align:-5px; margin-right:8px; border-radius:6px;"> БУНКЕР: МУЛЬТИВСЕЛЕННАЯ
-</h1>
-  <div class="controls">
+<header style="display: flex; flex-direction: column; align-items: center; gap: 15px; padding: 20px; text-align: center;">
+  <!-- Заголовок строго по центру -->
+  <h1 onclick="leaveRoomToHome()" title="Выйти из комнаты на главную страницу" style="cursor: pointer; transition: opacity 0.15s; margin: 0; font-size: 1.6rem; display: flex; align-items: center; justify-content: center; gap: 10px;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
+    <img src="/favicon.png?v=2" alt="Логотип" style="width:32px; height:32px; border-radius:6px;"> 
+    <span>БУНКЕР: МУЛЬТИВСЕЛЕННАЯ</span>
+  </h1>
+  
+  <!-- Кнопки под заголовком, тоже по центру -->
+  <div class="controls" style="display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; width: 100%;">
     <div class="room-badge" id="roomBadge" title="Нажми, чтобы скопировать ссылку для друзей" onclick="copyInviteLink()">📋 Код: ----</div>
     <div class="seats-badge" id="seatsCounter">Мест: 0 | В игре: 0</div>
     <button class="primary host-only" id="newGameBtn" onclick="hostStartNewGame()">🎲 Новая раздача</button>
@@ -631,7 +649,7 @@
     <button class="secondary host-only" onclick="removeAllBots()">🧹 Убрать ботов</button>
     <button class="secondary" onclick="openSettings()" title="Настройки интерфейса">⚙️ Настройки</button>
   </div>
-</header> <!-- Ваш существующий код -->
+</header>
 
 <!-- Модальное окно настроек -->
 <div id="settingsModal" class="editor-modal" style="z-index: 3000;">
