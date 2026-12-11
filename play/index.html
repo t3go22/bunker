@@ -547,16 +547,24 @@
   color: #e2e8f0;
 }
 
-/* Ваша закрытая карта (золотая, видна только вам) */
+  /* Тот самый легкий золотой фон для СВОИХ скрытых карт (чтобы не путать с чужими) */
   .stat-row.my-hidden-card {
-    background: rgba(246, 173, 85, 0.08); /* Легкий золотой оттенок фона */
-    border: 1px solid rgba(246, 173, 85, 0.4); /* Золотая рамка */
-    border-left: 3px solid #f6ad55; /* Жирная полоска слева */
-    box-shadow: inset 0 0 10px rgba(246, 173, 85, 0.1);
+    background: rgba(246, 173, 85, 0.05); /* Очень легкий оттенок */
+    border-color: rgba(246, 173, 85, 0.3);
   }
-  /* Чтобы текст был чуть ярче на золотом фоне */
-  .stat-row.my-hidden-card .stat-value {
-    color: #fff;
+
+  /* ЯРКАЯ подсветка, когда карту МОЖНО выбрать (ваш ход) */
+  .stat-row.allowed-pick {
+    border-color: #d69e2e !important; /* Яркая золотая рамка */
+    box-shadow: inset 0 0 8px rgba(214, 158, 46, 0.25);
+    cursor: pointer;
+  }
+
+  /* ЗЕЛЕНАЯ подсветка, когда карта ВЫБРАНА для вскрытия */
+  .stat-row.selected-pick {
+    background: #1b382b !important; /* Перебиваем золотой фон на зеленый */
+    border: 2px solid #48bb78 !important;
+    box-shadow: 0 0 12px rgba(72, 187, 120, 0.35);
   }
   
 /* Чужая закрытая карта (размытая) */
@@ -3194,7 +3202,7 @@ function renderCardsView(list, phase, activeTurnIdx, votesObj) {
       </div>
     `;
 
-    // Карты (биология, профессия и т.д.)
+        // Карты (биология, профессия и т.д.)
     CATEGORIES.forEach(c => {
       const st = p.stats && p.stats[c.key];
       if (!st) return;
@@ -3205,8 +3213,8 @@ function renderCardsView(list, phase, activeTurnIdx, votesObj) {
       let rowClass = 'stat-row';
       if (isRevealed) rowClass += ' revealed';
       
-      // ВОТ ЗДЕСЬ ИСПРАВЛЕНИЕ:
-      if (isMyHidden) rowClass += ' secret-card my-hidden-card'; // Добавили золотой класс
+      // Базовый стиль для своих скрытых карт (легкий золотой оттенок, чтобы отличать от чужих)
+      if (isMyHidden) rowClass += ' secret-card my-hidden-card'; 
       if (isHiddenMode) rowClass += ' hidden-mode secret-card';
 
       let clickAction = '';
@@ -3215,10 +3223,15 @@ function renderCardsView(list, phase, activeTurnIdx, votesObj) {
         rowClass += ' allowed-pick';
       } else if (p.uid === myId && idx === activeTurnIdx && roomData.turnStep === 'pick' && !isRevealed && phase.limit > 0) {
          clickAction = `onclick="toggleSelectCard('${p.uid}', '${c.key}')"`;
+         
+         // ВАЖНО: Если это ваш ход и карту можно выбрать — добавляем класс allowed-pick
+         rowClass += ' allowed-pick'; 
+         
+         // Если карта уже выбрана — добавляем selected-pick
          if (pendingPicks.includes(c.key)) rowClass += ' selected-pick';
       }
 
-      // Если карта вскрыта ИЛИ это ваша карта — показываем текст (st.value).
+      // Если карта вскрыта ИЛИ это ваша карта — показываем текст
       const valueToShow = (isRevealed || p.uid === myId) ? st.value : '████████';
 
       html += `
