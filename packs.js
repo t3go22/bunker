@@ -589,7 +589,7 @@ const FANTASY_PACK = {
       "Холодный рассудок (генетическая устойчивость к панике и меланхолии)"
     ]
   };
-const NewYear’sMadness = {
+const NewYearsMadness = {
    name: "Новогоднее безумие",
     catastrophes: [
    {
