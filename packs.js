@@ -766,7 +766,7 @@ function switchPresetPack() {
   } else if (val === 'fantasy') {
     Object.assign(PACK, JSON.parse(JSON.stringify(FANTASY_PACK)));
        } else if (val === 'newyear') {
-    Object.assign(PACK, JSON.parse(JSON.stringify(NewYear’sMadness)));
+    Object.assign(PACK, JSON.parse(JSON.stringify(NewYearsMadness)));
   } else if (val === 'custom') {
     const saved = localStorage.getItem('bunker_custom_pack');
     if (saved) {
