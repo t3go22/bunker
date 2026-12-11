@@ -157,10 +157,13 @@
   }
 
   /* 2. Ваша закрытая карта (золотая) */
+  .table-cell-content.my-hidden-card,
   .stat-row.my-hidden-card {
     background: rgba(246, 173, 85, 0.15) !important;
     border-left: 3px solid #f6ad55 !important;
     color: #fff;
+    border-radius: 4px;
+    padding: 6px 8px;
   }
 
   /* 3. Чужая закрытая карта (размытая) */
@@ -594,17 +597,24 @@
   .stat-row.disabled-pick {
     opacity: 0.4 !important;
     filter: grayscale(0.8) !important;
-    cursor: not-allowed !important;
-    border: 1px solid var(--border) !important;
     box-shadow: none !important;
     animation: none !important;
   }
-  /* Угасание для ячеек таблицы */
-  .bunker-table td.disabled-pick {
+  .table-cell-content.disabled-pick {
     opacity: 0.4 !important;
     filter: grayscale(0.8) !important;
-    cursor: not-allowed !important;
-    background: transparent !important; 
+    box-shadow: none !important;
+    animation: none !important;
+  }
+  .stat-row.revealed {
+    background: rgba(66, 153, 225, 0.15) !important;
+    border-left: 3px solid #4299e1 !important;
+    color: #e2e8f0;
+  }
+  .stat-row.my-hidden-card {
+    background: rgba(246, 173, 85, 0.15) !important;
+    border-left: 3px solid #f6ad55 !important;
+    color: #fff;
   }
   /* 5. Подсветка, когда карта ВЫБРАНА (зеленая) */
   .stat-row.selected-pick {
@@ -1626,6 +1636,10 @@ function toggleSelectCard(uid, key) {
   renderAll();
 }
 
+function isExileTriggeredAction(actionText) {
+  return /запасной план|забрать_с_собой|забрать с собой|забираешь с собой|утащить за собой|если тебя изгоняют/.test((actionText || '').toLowerCase());
+}
+
 function handleTurnButton() {
   if (!roomData) return;
   const list = getSortedPlayers();
@@ -1958,6 +1972,7 @@ function executeActionEffect(state, ownerUid, actionText, targetUids = []){
     if (cmd === 'забрать_с_собой' && target) {
       target.exiled = true;
       pushActionNotif(state, ownerUid, [target.uid], `💥 Игрок «${owner.name}» применил карту и забрал вас в изгнание с собой!`);
+      triggerBotExileAction(state, target);
       return;
     }
 
@@ -2026,6 +2041,7 @@ function executeActionEffect(state, ownerUid, actionText, targetUids = []){
   if (/запасной план|забрать с собой|утащить за собой/.test(lower) && target && !target.exiled) {
     target.exiled = true;
     pushActionNotif(state, ownerUid, [target.uid], `💥 Игрок «${owner.name}» применил «Запасной план» и забрал вас в изгнание с собой!`);
+    triggerBotExileAction(state, target);
     addStressToPlayers(state, {
       childAmount: 1.0,
       paranoidAmount: 0.5,
@@ -2153,8 +2169,8 @@ function toggleActionUsed(event, uid) {
   const text = p.action.value || '';
   const lower = text.toLowerCase();
 
-  // Защита: «Запасной план» можно активировать только после того, как владельца изгнали
-  const isLastStand = /запасной план|забрать с собой|утащить за собой|если тебя изгоняют/.test(lower);
+  // Карты изгнания можно активировать только после изгнания владельца.
+  const isLastStand = isExileTriggeredAction(lower);
   if (isLastStand && !p.exiled) {
     alert('Эту карту можно применить только в тот момент, когда вас изгоняют из бункера!');
     return;
@@ -2265,6 +2281,7 @@ function toggleExile(uid) {
         if (p.exiled) {
       addStressToPlayers(state, { childAmount: 1.0, paranoidAmount: 0.5, reason: 'Изгнание выжившего на голосовании' });
       relieveStressFromSource(state, p.uid, p.name);
+      triggerBotExileAction(state, p);
     }
     const list = getSortedPlayers(state);
     const alive = list.filter(pl => !pl.exiled).length;
@@ -2281,6 +2298,22 @@ function toggleExile(uid) {
     }
   });
 }
+
+function triggerBotExileAction(state, player) {
+  if (!player || !player.isBot || !player.action || player.action.used ||
+      !isExileTriggeredAction(player.action.value)) return;
+
+  const targets = getSortedPlayers(state).filter(p => !p.exiled && p.uid !== player.uid);
+  if (targets.length === 0) return;
+
+  const target = targets[Math.floor(Math.random() * targets.length)];
+  player.action.used = true;
+  player.action.revealed = true;
+  applyActionStress(state, player.action.value);
+  executeActionEffect(state, player.uid, player.action.value, [target.uid]);
+  checkAndTriggerFinal(state);
+}
+
 function toggleRoundImmunity(uid) {
   if (uid !== myId && !isHost()) return;
   mutateState(state => {
@@ -2346,6 +2379,7 @@ function applyVoteOutcome(state) {
     state.tieCandidates = null;
     addStressToPlayers(state, { childAmount: 1.0, paranoidAmount: 0.5, reason: 'Изгнание выжившего на голосовании' });
     relieveStressFromSource(state, exiledPlayer.uid, exiledPlayer.name);
+    triggerBotExileAction(state, exiledPlayer);
 
     const isFinal = checkAndTriggerFinal(state);
     if (!isFinal) {
@@ -3090,9 +3124,10 @@ if ((state.turnStep || 'pick') === 'pick') {
   if (bot.action && !bot.action.used && Math.random() < 0.25) {
     const actVal = bot.action.value || '';
     const actLow = actVal.toLowerCase();
-    const isComplex = /запасной план|на мой выбор|на твой выбор|двух|бунт на корабле|вето/.test(actLow);
+    const isExileTriggered = isExileTriggeredAction(actLow);
+    const isComplex = /на мой выбор|на твой выбор|двух|бунт на корабле|вето/.test(actLow);
 
-    if (!isComplex) {
+    if (!isComplex && !isExileTriggered) {
       bot.action.used = true;
       bot.action.revealed = true;
       applyActionStress(state, actVal);
@@ -3259,57 +3294,58 @@ function renderCardsView(list, phase, activeTurnIdx, votesObj) {
     `;
 
     // Карты (биология, профессия и т.д.)
-          CATEGORIES.forEach(c => {
-        const st = p.stats && p.stats[c.key];
-        if (!st) return;
-        const isRevealed = st.revealed;
-        const isMyHidden = !isRevealed && p.uid === myId;
-        const isHiddenMode = !isRevealed && p.uid !== myId;
+    CATEGORIES.forEach(c => {
+      const st = p.stats && p.stats[c.key];
+      if (!st) return;
+      const isRevealed = st.revealed;
+      const isMyHidden = !isRevealed && p.uid === myId;
+      const isHiddenMode = !isRevealed && p.uid !== myId;
+      const isMyTurn = p.uid === myId && idx === roomData.activeTurnIdx && (roomData.turnStep || 'pick') === 'pick';
+      const isSelected = isMyTurn && pendingPicks.includes(c.key);
+      const isAllowed = !phase.onlyFirstTwo || c.key === 'biology' || c.key === 'profession';
+      const isSelectable = isMyTurn && !isRevealed && isAllowed;
+      const isLimitReached = phase.limit > 0 && pendingPicks.length >= phase.limit;
+      const isDimmed = isMyTurn && !isRevealed && isLimitReached && !isSelected;
 
-        // --- ПРОВЕРКА ЛИМИТА ДЛЯ ТАБЛИЦЫ ---
-        const isLimitReached = pendingPicks.length >= phase.limit;
-        const isMyTurn = p.uid === myId && idx === roomData.activeTurnIdx && roomData.turnStep === 'pick';
-        const isSelectable = isMyTurn && !isRevealed && !isLimitReached;
-        // -----------------------------------
+      const classes = ['stat-row'];
+      if (isRevealed) classes.push('revealed');
+      else if (isMyHidden) classes.push('my-hidden-card');
+      else if (isHiddenMode) classes.push('hidden-mode');
+      if (isSelectable) classes.push('allowed-pick');
+      if (isSelected) classes.push('selected-pick');
+      if (isDimmed) classes.push('disabled-pick');
 
-        let cellClass = 'table-cell-content';
-        if (isRevealed) cellClass += ' revealed';
-        else if (isMyHidden) cellClass += ' my-hidden-card';
-        else if (isHiddenMode) cellClass += ' hidden-mode';
+      const clickAction = isSelectable
+        ? `onclick="toggleSelectCard('${p.uid}', '${c.key}')"`
+        : '';
+      const canSee = p.uid === myId || isRevealed;
+      const value = canSee ? cleanCardTags(st.value) : '🔒 Скрыто игроком';
+      const bioInfoBadge = c.key === 'biology' && canSee && p.bioNote
+        ? `<span class="bio-tip-wrap" onclick="event.stopPropagation()">❗<span class="bio-tip-popup"><b style="color:#f6ad55;">🧬 Особенность:</b><br>${p.bioNote}</span></span>`
+        : '';
 
-        // --- ЛОГИКА УГАСАНИЯ И ПОДСВЕТКИ ---
-        if (isSelectable || pendingPicks.includes(c.key)) {
-            cellClass += ' selectable-cell';
-            if (pendingPicks.includes(c.key)) cellClass += ' selected-for-pick';
-        } else if (isMyTurn && !isRevealed && isLimitReached && !pendingPicks.includes(c.key)) {
-            cellClass += ' disabled-pick'; // Добавляем класс угасания
-        }
-
-        // Формируем ячейку таблицы
-        let tdClass = 'selectable-cell';
-        if (pendingPicks.includes(c.key)) tdClass = 'selected-for-pick';
-        
-        let clickAction = '';
-        if (isSelectable && !pendingPicks.includes(c.key)) {
-            clickAction = `onclick="toggleSelectCard('${p.uid}', '${c.key}')"`;
-        } else if (pendingPicks.includes(c.key)) {
-            clickAction = `onclick="toggleSelectCard('${p.uid}', '${c.key}')"`;
-        }
-
-        html += `<td class="${cellClass}" ${clickAction} style="padding: 8px;">
-                  <div class="${tdClass}" style="padding: 4px;">${isRevealed ? st.value : '████████'}</div>
-                </td>`;
-      });
+      html += `<div class="${classes.join(' ')}" ${clickAction}>
+        <div class="stat-label">${c.label}</div>
+        <div class="stat-value">${value} ${bioInfoBadge}</div>
+      </div>`;
+    });
 
     // Карта действия
     if (p.action) {
       const act = p.action;
       const isActRevealed = act.revealed || (p.uid === myId);
+      const actLow = (act.value || '').toLowerCase();
+      const isLastStandCard = isExileTriggeredAction(actLow);
+      const isPostExileAllowed = isLastStandCard || /милость короля|отмени изгнание|отменить изгнание|верни его в/.test(actLow);
+      const lockedUntilExile = isLastStandCard && !p.exiled && !act.used;
+      const lockedAfterExile = p.exiled && !isPostExileAllowed && !act.used;
+      const isActionLocked = act.used || lockedUntilExile || lockedAfterExile;
+      const actionButtonText = act.used ? '✓ Использовано' : lockedUntilExile ? '🔒 Только при изгнании' : lockedAfterExile ? '🔒 Недоступно' : 'Применить';
       html += `
         <div class="action-card ${act.used ? 'used' : ''}">
           <div class="action-label">⚡ Карта действия</div>
           <div class="action-text">${isActRevealed ? act.value : '████████'}</div>
-          ${(p.uid === myId || isHost()) && isActRevealed && !act.used ? `<button class="use-action-btn" onclick="toggleActionUsed(event, '${p.uid}')">Применить</button>` : ''}
+          ${(p.uid === myId || isHost()) && isActRevealed ? `<button class="use-action-btn" ${isActionLocked ? 'disabled' : ''} onclick="toggleActionUsed(event, '${p.uid}')">${actionButtonText}</button>` : ''}
         </div>
       `;
     }
@@ -3600,6 +3636,8 @@ function renderPlayersTable() {
       } else {
         const canSee = isMe || st.revealed;
         const isSelected = isMe && isTurn && step === 'pick' && pendingPicks.includes(c.key);
+        const isDimmed = !isSelected && isMe && isTurn && step === 'pick' &&
+          phase.limit > 0 && pendingPicks.length >= phase.limit && !st.revealed;
         const canForceOpen = pendingActionTarget && pendingActionTarget.pickingStatFor === p.uid && !st.revealed;
         
         // --- ЛОГИКА ЦВЕТОВ И СКРЫТИЯ ---
@@ -3615,6 +3653,7 @@ function renderPlayersTable() {
           // 3. Карта закрыта, и это карта ДРУГОГО игрока — РАЗМЫТАЯ
           classes.push('hidden-mode');
         }
+        if (isDimmed) classes.push('disabled-pick');
         
         let style = 'cursor:default;';
         let clickHandler = '';
@@ -3661,7 +3700,7 @@ function renderPlayersTable() {
       let btnHtml = '';
       if (isMe) {
         const actLow = (act.value || '').toLowerCase();
-        const isLastStandCard = /запасной план|забрать с собой|утащить за собой|если тебя изгоняют/.test(actLow);
+        const isLastStandCard = isExileTriggeredAction(actLow);
         const isPostExileAllowed = isLastStandCard || /милость короля|отмени изгнание|отменить изгнание|верни его в/.test(actLow);
         const lockedUntilExile = isLastStandCard && !p.exiled && !act.used;
         const lockedAfterExile = p.exiled && !isPostExileAllowed && !act.used;
