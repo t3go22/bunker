@@ -599,7 +599,13 @@
     box-shadow: none !important;
     animation: none !important;
   }
-
+  /* Угасание для ячеек таблицы */
+  .bunker-table td.disabled-pick {
+    opacity: 0.4 !important;
+    filter: grayscale(0.8) !important;
+    cursor: not-allowed !important;
+    background: transparent !important; 
+  }
   /* 5. Подсветка, когда карта ВЫБРАНА (зеленая) */
   .stat-row.selected-pick {
     background: rgba(72, 187, 120, 0.2) !important;
@@ -3253,50 +3259,47 @@ function renderCardsView(list, phase, activeTurnIdx, votesObj) {
     `;
 
     // Карты (биология, профессия и т.д.)
-    CATEGORIES.forEach(c => {
-      const st = p.stats && p.stats[c.key];
-      if (!st) return;
-      
-      const isRevealed = st.revealed;
-      const isMyHidden = !isRevealed && p.uid === myId;
-      const isHiddenMode = !isRevealed && p.uid !== myId;
-      
-      let rowClass = 'stat-row';
-      
-      if (isRevealed) rowClass += ' revealed';
-      if (isMyHidden) rowClass += ' my-hidden-card';
-      if (isHiddenMode) rowClass += ' hidden-mode';
+          CATEGORIES.forEach(c => {
+        const st = p.stats && p.stats[c.key];
+        if (!st) return;
+        const isRevealed = st.revealed;
+        const isMyHidden = !isRevealed && p.uid === myId;
+        const isHiddenMode = !isRevealed && p.uid !== myId;
 
-      let clickAction = '';
-      
-      if (pendingActionTarget && pendingActionTarget.pickingStatFor === p.uid && !isRevealed) {
-        clickAction = `onclick="confirmTargetStat('${p.uid}', '${c.key}')"`;
-        rowClass += ' allowed-pick';
-      } else if (p.uid === myId && idx === activeTurnIdx && roomData.turnStep === 'pick' && !isRevealed && phase.limit > 0) {
-         
-         // ПРОВЕРКА ЛИМИТА: если уже выбрано максимум карт, остальные "угасают"
-         const isLimitReached = pendingPicks.length >= phase.limit;
-         
-         if (isLimitReached && !pendingPicks.includes(c.key)) {
-             // Если лимит исчерпан и это НЕ выбранная карта — угасаем
-             rowClass += ' disabled-pick';
-         } else {
-             // Иначе разрешаем клик и подсвечиваем
-             clickAction = `onclick="toggleSelectCard('${p.uid}', '${c.key}')"`;
-             rowClass += ' allowed-pick'; 
-             if (pendingPicks.includes(c.key)) rowClass += ' selected-pick';
-         }
-      }
+        // --- ПРОВЕРКА ЛИМИТА ДЛЯ ТАБЛИЦЫ ---
+        const isLimitReached = pendingPicks.length >= phase.limit;
+        const isMyTurn = p.uid === myId && idx === roomData.activeTurnIdx && roomData.turnStep === 'pick';
+        const isSelectable = isMyTurn && !isRevealed && !isLimitReached;
+        // -----------------------------------
 
-      const valueToShow = (isRevealed || isMyHidden) ? st.value : '████████';
+        let cellClass = 'table-cell-content';
+        if (isRevealed) cellClass += ' revealed';
+        else if (isMyHidden) cellClass += ' my-hidden-card';
+        else if (isHiddenMode) cellClass += ' hidden-mode';
 
-      html += `
-        <div class="${rowClass}" ${clickAction}>
-          <div class="stat-label">${c.label}</div>
-          <div class="stat-value">${valueToShow}</div>
-        </div>
-      `;
-    });
+        // --- ЛОГИКА УГАСАНИЯ И ПОДСВЕТКИ ---
+        if (isSelectable || pendingPicks.includes(c.key)) {
+            cellClass += ' selectable-cell';
+            if (pendingPicks.includes(c.key)) cellClass += ' selected-for-pick';
+        } else if (isMyTurn && !isRevealed && isLimitReached && !pendingPicks.includes(c.key)) {
+            cellClass += ' disabled-pick'; // Добавляем класс угасания
+        }
+
+        // Формируем ячейку таблицы
+        let tdClass = 'selectable-cell';
+        if (pendingPicks.includes(c.key)) tdClass = 'selected-for-pick';
+        
+        let clickAction = '';
+        if (isSelectable && !pendingPicks.includes(c.key)) {
+            clickAction = `onclick="toggleSelectCard('${p.uid}', '${c.key}')"`;
+        } else if (pendingPicks.includes(c.key)) {
+            clickAction = `onclick="toggleSelectCard('${p.uid}', '${c.key}')"`;
+        }
+
+        html += `<td class="${cellClass}" ${clickAction} style="padding: 8px;">
+                  <div class="${tdClass}" style="padding: 4px;">${isRevealed ? st.value : '████████'}</div>
+                </td>`;
+      });
 
     // Карта действия
     if (p.action) {
