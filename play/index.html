@@ -3213,10 +3213,15 @@ function renderCardsView(list, phase, activeTurnIdx, votesObj) {
          if (pendingPicks.includes(c.key)) rowClass += ' selected-pick';
       }
 
+      // ВОТ ЗДЕСЬ ИСПРАВЛЕНИЕ:
+      // Если карта вскрыта ИЛИ это ваша карта — показываем текст (st.value).
+      // Иначе — рисуем штрихи '████████'.
+      const valueToShow = (isRevealed || p.uid === myId) ? st.value : '████████';
+
       html += `
         <div class="${rowClass}" ${clickAction}>
           <div class="stat-label">${c.label}</div>
-          <div class="stat-value">${isRevealed ? st.value : '████████'}</div>
+          <div class="stat-value">${valueToShow}</div>
         </div>
       `;
     });
