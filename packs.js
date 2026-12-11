@@ -589,7 +589,7 @@ const FANTASY_PACK = {
       "Холодный рассудок (генетическая устойчивость к панике и меланхолии)"
     ]
   };
-const New Year’s Madness = {
+const NewYear’sMadness = {
    name: "Новогоднее безумие",
     catastrophes: [
    {
@@ -765,6 +765,8 @@ function switchPresetPack() {
     Object.assign(PACK, JSON.parse(JSON.stringify(CLASSIC_PACK)));
   } else if (val === 'fantasy') {
     Object.assign(PACK, JSON.parse(JSON.stringify(FANTASY_PACK)));
+       } else if (val === 'newyear') {
+    Object.assign(PACK, JSON.parse(JSON.stringify(NewYear’sMadness)));
   } else if (val === 'custom') {
     const saved = localStorage.getItem('bunker_custom_pack');
     if (saved) {
