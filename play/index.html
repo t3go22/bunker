@@ -134,22 +134,45 @@
   .exile-btn { font-size: 0.8rem; padding: 4px 10px; background: #3a2024; border-color: #5c2b32; color: #ff9999; }
   .exile-btn:hover { background: #5c2b32; }
 
+    /* === БАЗОВЫЕ СТИЛИ ДЛЯ КАРТ (и в таблице, и в сетке) === */
   .stat-row {
-    background: var(--card-hidden); border: 1px solid var(--border);
-    border-radius: 8px; padding: 9px 12px; cursor: pointer;
+    background: var(--card-hidden); 
+    border: 1px solid var(--border);
+    border-radius: 8px; 
+    padding: 9px 12px; 
+    cursor: pointer;
     display: flex; flex-direction: column; gap: 3px; transition: 0.15s;
     position: relative;
   }
+  
   .stat-row:hover { border-color: #4b556e; }
-  .stat-row.revealed { background: #18222f; border-color: #2c4a6e; }
   .stat-label { font-size: 0.72rem; text-transform: uppercase; color: var(--muted); letter-spacing: 0.5px; display: flex; justify-content: space-between; }
-  .stat-value { 
-    font-size: var(--base-font-size, 0.85rem); 
-    font-weight: 500; 
-    padding-right: 24px; 
+  .stat-value { font-size: var(--base-font-size, 0.85rem); font-weight: 500; padding-right: 24px; }
+
+  /* 1. Вскрытая карта (синяя для всех) */
+  .stat-row.revealed { 
+    background: rgba(66, 153, 225, 0.15) !important;
+    border-left: 3px solid #4299e1 !important;
+    color: #e2e8f0;
   }
-  .stat-row.hidden-mode .stat-value { color: transparent; text-shadow: 0 0 8px rgba(255,255,255,0.4); user-select: none; }
-  .stat-row.hidden-mode.revealed .stat-value { color: var(--text); text-shadow: none; }
+
+  /* 2. Ваша закрытая карта (золотая) */
+  .stat-row.my-hidden-card {
+    background: rgba(246, 173, 85, 0.15) !important;
+    border-left: 3px solid #f6ad55 !important;
+    color: #fff;
+  }
+
+  /* 3. Чужая закрытая карта (размытая) */
+  .stat-row.hidden-mode {
+    background: transparent !important;
+    border: 1px dashed #4a5568;
+  }
+  .stat-row.hidden-mode .stat-value {
+    color: transparent;
+    text-shadow: 0 0 8px rgba(255,255,255,0.4);
+    user-select: none;
+  }
   
   .reroll-btn {
     position: absolute; right: 8px; top: 8px; font-size: 0.7rem;
@@ -3202,20 +3225,21 @@ function renderCardsView(list, phase, activeTurnIdx, votesObj) {
       </div>
     `;
 
-        // Карты (биология, профессия и т.д.)
+    // Карты (биология, профессия и т.д.)
     CATEGORIES.forEach(c => {
       const st = p.stats && p.stats[c.key];
       if (!st) return;
+      
       const isRevealed = st.revealed;
       const isMyHidden = !isRevealed && p.uid === myId;
       const isHiddenMode = !isRevealed && p.uid !== myId;
       
       let rowClass = 'stat-row';
-      if (isRevealed) rowClass += ' revealed';
       
-      // Базовый стиль для своих скрытых карт (легкий золотой оттенок, чтобы отличать от чужих)
-      if (isMyHidden) rowClass += ' secret-card my-hidden-card'; 
-      if (isHiddenMode) rowClass += ' hidden-mode secret-card';
+      // Присваиваем классы в точности как в таблице
+      if (isRevealed) rowClass += ' revealed';
+      if (isMyHidden) rowClass += ' my-hidden-card';
+      if (isHiddenMode) rowClass += ' hidden-mode';
 
       let clickAction = '';
       if (pendingActionTarget && pendingActionTarget.pickingStatFor === p.uid && !isRevealed) {
@@ -3223,16 +3247,12 @@ function renderCardsView(list, phase, activeTurnIdx, votesObj) {
         rowClass += ' allowed-pick';
       } else if (p.uid === myId && idx === activeTurnIdx && roomData.turnStep === 'pick' && !isRevealed && phase.limit > 0) {
          clickAction = `onclick="toggleSelectCard('${p.uid}', '${c.key}')"`;
-         
-         // ВАЖНО: Если это ваш ход и карту можно выбрать — добавляем класс allowed-pick
-         rowClass += ' allowed-pick'; 
-         
-         // Если карта уже выбрана — добавляем selected-pick
-         if (pendingPicks.includes(c.key)) rowClass += ' selected-pick';
+         rowClass += ' allowed-pick'; // Добавляем золотую рамку для выбора
+         if (pendingPicks.includes(c.key)) rowClass += ' selected-pick'; // Если выбрано — зеленую
       }
 
       // Если карта вскрыта ИЛИ это ваша карта — показываем текст
-      const valueToShow = (isRevealed || p.uid === myId) ? st.value : '████████';
+      const valueToShow = (isRevealed || isMyHidden) ? st.value : '████████';
 
       html += `
         <div class="${rowClass}" ${clickAction}>
