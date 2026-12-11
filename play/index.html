@@ -590,6 +590,15 @@
     50% { box-shadow: 0 0 16px rgba(246, 173, 85, 0.7) !important; }
     100% { box-shadow: 0 0 8px rgba(246, 173, 85, 0.3) !important; }
   }
+    /* Угасание карт, когда лимит выбора исчерпан */
+  .stat-row.disabled-pick {
+    opacity: 0.4 !important;
+    filter: grayscale(0.8) !important;
+    cursor: not-allowed !important;
+    border: 1px solid var(--border) !important;
+    box-shadow: none !important;
+    animation: none !important;
+  }
 
   /* 5. Подсветка, когда карта ВЫБРАНА (зеленая) */
   .stat-row.selected-pick {
@@ -1626,9 +1635,18 @@ function handleTurnButton() {
     if (activePlayer.uid === myId) {
       const closedCount = CATEGORIES.filter(c => !activePlayer.stats[c.key].revealed).length;
       const required = Math.min(phase.limit, closedCount);
-      if (pendingPicks.length < required) {
-        return alert(`Сначала выбери ${required} карт(у/ы) для вскрытия!`);
-      }
+    if (pendingPicks.length < required) {
+   return alert(`Сначала выбери ${required} карт(у/ы) для вскрытия!`);
+}
+
+// ДОПОЛНИТЕЛЬНАЯ ПРОВЕРКА ДЛЯ 2-ГО РАУНДА (База)
+if (phase.requireBothBase) {
+   const bioOpen = activePlayer.stats.biology.revealed || pendingPicks.includes('biology');
+   const profOpen = activePlayer.stats.profession.revealed || pendingPicks.includes('profession');
+   if (!bioOpen || !profOpen) {
+      return alert('Во втором раунде обязательно нужно открыть оставшуюся базовую карту (Биологию или Профессию) + 1 любую на выбор!');
+   }
+}
       const chosenKeys = [...pendingPicks];
       pendingPicks = [];
         mutateState(state => {
@@ -3251,18 +3269,23 @@ function renderCardsView(list, phase, activeTurnIdx, votesObj) {
 
       let clickAction = '';
       
-      // Если сейчас ваш ход и карта доступна для выбора
       if (pendingActionTarget && pendingActionTarget.pickingStatFor === p.uid && !isRevealed) {
         clickAction = `onclick="confirmTargetStat('${p.uid}', '${c.key}')"`;
         rowClass += ' allowed-pick';
       } else if (p.uid === myId && idx === activeTurnIdx && roomData.turnStep === 'pick' && !isRevealed && phase.limit > 0) {
-         clickAction = `onclick="toggleSelectCard('${p.uid}', '${c.key}')"`;
          
-         // ВАЖНО: добавляем класс allowed-pick для яркой рамки
-         rowClass += ' allowed-pick'; 
+         // ПРОВЕРКА ЛИМИТА: если уже выбрано максимум карт, остальные "угасают"
+         const isLimitReached = pendingPicks.length >= phase.limit;
          
-         // Если карта уже выбрана — добавляем selected-pick
-         if (pendingPicks.includes(c.key)) rowClass += ' selected-pick';
+         if (isLimitReached && !pendingPicks.includes(c.key)) {
+             // Если лимит исчерпан и это НЕ выбранная карта — угасаем
+             rowClass += ' disabled-pick';
+         } else {
+             // Иначе разрешаем клик и подсвечиваем
+             clickAction = `onclick="toggleSelectCard('${p.uid}', '${c.key}')"`;
+             rowClass += ' allowed-pick'; 
+             if (pendingPicks.includes(c.key)) rowClass += ' selected-pick';
+         }
       }
 
       const valueToShow = (isRevealed || isMyHidden) ? st.value : '████████';
@@ -3451,7 +3474,23 @@ function renderAll() {
   // === ПРОВЕРКА РЕЖИМА ОТОБРАЖЕНИЯ (ТАБЛИЦА ИЛИ КАРТОЧКИ) ===
   const tableContainer = document.getElementById('tableView');
   const cardsContainer = document.getElementById('cardsView');
-  
+  // Внутри цикла по категориям в renderPlayersTable:
+const isLimitReached = pendingPicks.length >= phase.limit;
+const isMyTurn = p.uid === myId && idx === activeTurnIdx && roomData.turnStep === 'pick';
+const isSelectable = isMyTurn && !isRevealed && !isLimitReached;
+
+// ... при формировании классов ячейки:
+let cellClass = 'table-cell-content';
+if (isRevealed) cellClass += ' revealed';
+else if (isMyHidden) cellClass += ' my-hidden-card';
+else if (isHiddenMode) cellClass += ' hidden-mode';
+
+if (isSelectable || pendingPicks.includes(c.key)) {
+    cellClass += ' selectable-cell';
+    if (pendingPicks.includes(c.key)) cellClass += ' selected-for-pick';
+} else if (isMyTurn && !isRevealed && isLimitReached && !pendingPicks.includes(c.key)) {
+    cellClass += ' disabled-pick'; // Наш новый класс для угасания
+}
   if (typeof settings !== 'undefined' && settings.viewMode === 'cards') {
     if (tableContainer) tableContainer.style.display = 'none';
     if (cardsContainer) {
