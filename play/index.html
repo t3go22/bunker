@@ -3469,33 +3469,15 @@ function renderAll() {
   // --- 7. ВЫЗОВ ТАБЛИЦЫ ИГРОКОВ ---
   renderPlayersTable();
 }
-  function renderPlayersTable() {
-  console.log("Рендер. Текущий режим:", settings ? settings.viewMode : "settings не найдены");
+function renderPlayersTable() {
   // === ПРОВЕРКА РЕЖИМА ОТОБРАЖЕНИЯ (ТАБЛИЦА ИЛИ КАРТОЧКИ) ===
   const tableContainer = document.getElementById('tableView');
   const cardsContainer = document.getElementById('cardsView');
-  // Внутри цикла по категориям в renderPlayersTable:
-const isLimitReached = pendingPicks.length >= phase.limit;
-const isMyTurn = p.uid === myId && idx === activeTurnIdx && roomData.turnStep === 'pick';
-const isSelectable = isMyTurn && !isRevealed && !isLimitReached;
-
-// ... при формировании классов ячейки:
-let cellClass = 'table-cell-content';
-if (isRevealed) cellClass += ' revealed';
-else if (isMyHidden) cellClass += ' my-hidden-card';
-else if (isHiddenMode) cellClass += ' hidden-mode';
-
-if (isSelectable || pendingPicks.includes(c.key)) {
-    cellClass += ' selectable-cell';
-    if (pendingPicks.includes(c.key)) cellClass += ' selected-for-pick';
-} else if (isMyTurn && !isRevealed && isLimitReached && !pendingPicks.includes(c.key)) {
-    cellClass += ' disabled-pick'; // Наш новый класс для угасания
-}
+  
   if (typeof settings !== 'undefined' && settings.viewMode === 'cards') {
     if (tableContainer) tableContainer.style.display = 'none';
     if (cardsContainer) {
       cardsContainer.style.display = 'grid';
-      // Вызываем функцию отрисовки карточек
       if (typeof renderCardsView === 'function') {
         const list = getSortedPlayers();
         const phase = PHASES[roomData.phaseIdx || 0];
