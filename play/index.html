@@ -130,7 +130,11 @@
   .stat-row:hover { border-color: #4b556e; }
   .stat-row.revealed { background: #18222f; border-color: #2c4a6e; }
   .stat-label { font-size: 0.72rem; text-transform: uppercase; color: var(--muted); letter-spacing: 0.5px; display: flex; justify-content: space-between; }
-  .stat-value { font-size: 0.95rem; font-weight: 500; padding-right: 24px; }
+  .stat-value { 
+    font-size: var(--base-font-size, 0.85rem); 
+    font-weight: 500; 
+    padding-right: 24px; 
+  }
   .stat-row.hidden-mode .stat-value { color: transparent; text-shadow: 0 0 8px rgba(255,255,255,0.4); user-select: none; }
   .stat-row.hidden-mode.revealed .stat-value { color: var(--text); text-shadow: none; }
   
@@ -482,7 +486,7 @@
   border-bottom: 1px solid var(--border);
   border-right: 1px solid var(--border);
   vertical-align: top;
-  font-size: 0.85rem;
+  font-size: var(--base-font-size, 0.85rem);
   color: var(--text);
   line-height: 1.4;
   transition: background 0.2s ease;
@@ -555,7 +559,7 @@
   background: transparent;
   border: 1px solid var(--border);
   color: var(--muted);
-  font-size: 0.7rem;
+  font-size: calc(var(--base-font-size, 0.85rem) * 0.8); 
   padding: 4px 8px;
   border-radius: 6px;
   cursor: pointer;
@@ -626,9 +630,71 @@
     <button id="btnPreloadAi" class="btn-secondary" onclick="preloadWebLlmModel()" title="Загрузить нейросеть в видеопамять заранее во время игры">⚡ Подготовить ИИ заранее</button>
     <button class="secondary host-only" onclick="removeAllBots()">🧹 Убрать ботов</button>
   </div>
-</header>
+</header> <!-- Ваш существующий код -->
 
-<div class="top-section">
+<!-- ВСТАВЛЯЕМ СЮДА НОВЫЙ КОД НАСТРОЕК -->
+<!-- Кнопка вызова настроек -->
+<div style="max-width: 1400px; margin: 0 auto 15px; display: flex; justify-content: flex-end;">
+    <button class="secondary" onclick="openSettings()" style="display: flex; align-items: center; gap: 8px; font-size: 0.9rem;">
+        ⚙️ Настройки интерфейса
+    </button>
+</div>
+
+<!-- Модальное окно настроек -->
+<div id="settingsModal" class="editor-modal" style="z-index: 3000;">
+  <div class="editor-box" style="max-width: 500px; border-top-color: #ecc94b;">
+    <div class="editor-header">
+      <h2 style="color: #faf089;">⚙️ Настройки интерфейса</h2>
+      <button class="secondary" onclick="closeSettings()" style="padding: 4px 10px; font-size: 1.2rem;">×</button>
+    </div>
+    
+    <div style="display: flex; flex-direction: column; gap: 20px; margin-top: 10px;">
+      
+      <!-- Вид отображения -->
+      <div>
+        <label style="display: block; margin-bottom: 8px; font-weight: bold; color: var(--text);">Режим отображения:</label>
+        <div style="display: flex; gap: 10px;">
+          <button id="btnViewTable" class="secondary" onclick="setViewMode('table')" style="flex: 1;">📊 Таблица</button>
+          <button id="btnViewCards" class="secondary" onclick="setViewMode('cards')" style="flex: 1;">🎴 Карточки</button>
+        </div>
+      </div>
+
+      <!-- Ширина контента -->
+      <div>
+        <label style="display: flex; justify-content: space-between; margin-bottom: 8px; font-weight: bold; color: var(--text);">
+          <span>Ширина контента (отступы):</span>
+          <span id="widthLabel" style="color: #faf089;">1400px</span>
+        </label>
+        <input type="range" id="widthSlider" min="800" max="2400" step="100" value="1400" oninput="updateWidth(this.value)" style="width: 100%; cursor: pointer;">
+        <div style="display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--muted); margin-top: 4px;">
+          <span>Уже (800px)</span>
+          <span>Шире (2400px)</span>
+        </div>
+      </div>
+
+      <!-- Размер шрифта -->
+      <div>
+        <label style="display: flex; justify-content: space-between; margin-bottom: 8px; font-weight: bold; color: var(--text);">
+          <span>Размер текста в карточках:</span>
+          <span id="fontSizeLabel" style="color: #faf089;">0.85rem</span>
+        </label>
+        <input type="range" id="fontSizeSlider" min="0.7" max="1.2" step="0.05" value="0.85" oninput="updateFontSize(this.value)" style="width: 100%; cursor: pointer;">
+        <div style="display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--muted); margin-top: 4px;">
+          <span>Мелкий</span>
+          <span>Крупный</span>
+        </div>
+      </div>
+
+    </div>
+    
+    <div class="editor-footer" style="justify-content: center; margin-top: 20px;">
+        <button class="primary" onclick="closeSettings()">Применить и закрыть</button>
+    </div>
+  </div>
+</div>
+<!-- КОНЕЦ ВСТАВКИ -->
+
+<div class="top-section"> <!-- Ваш существующий код продолжается -->
   <div class="catastrophe-box">
     <div>
       <div class="catastrophe-header">
@@ -667,7 +733,7 @@
   </div>
 </div>
 
-<div class="table-responsive">
+<div class="table-responsive" id="tableView">
   <table class="bunker-table" id="playersTable">
     <thead id="playersThead">
       <!-- Заголовки будут генерироваться через JS -->
@@ -677,6 +743,12 @@
     </tbody>
   </table>
 </div>
+
+<!-- Контейнер для карточек (сетки) -->
+<div class="players-grid" id="cardsView" style="display: none;">
+  <!-- Карточки будут генерироваться через JS -->
+</div>
+
 <script src="../packs.js"></script>
 <script>
 
@@ -3073,6 +3145,103 @@ function showGameToast(text) {
   function cleanCardTags(text) {
   return (text || '').replace(/\s*\[[^\]]+\]/g, '').trim();
 }
+  // Функция для отрисовки карточек (сетки)
+function renderCardsView(list, phase, activeTurnIdx, votesObj) {
+  console.log("Запущена отрисовка карточек! Игроков:", list.length);
+  const container = document.getElementById('cardsView');
+  if (!container) return;
+  container.innerHTML = '';
+
+  const votesRevealed = roomData.votesRevealed;
+  const tieCandidates = roomData.tieCandidates || [];
+
+  list.forEach((p, idx) => {
+    const card = document.createElement('div');
+    card.className = 'player-card';
+    if (p.exiled) card.classList.add('exiled');
+    if (idx === activeTurnIdx && phase.limit > 0) card.classList.add('active-turn');
+    if (votesObj && votesObj[myId] === p.uid && !votesRevealed) card.classList.add('my-choice');
+
+    // Шапка карточки
+    let html = `
+      <div class="player-header">
+        <div style="display:flex; align-items:center; gap:8px; overflow:hidden;">
+          <input class="player-name" value="${p.name}" readonly>
+          ${p.uid === myId ? '<span class="me-badge">ВЫ</span>' : ''}
+          ${idx === activeTurnIdx && phase.limit > 0 ? '<span class="turn-badge">ХОД</span>' : ''}
+        </div>
+        <div style="display:flex; gap:4px; align-items:center;">
+          <span class="round-badge ${p.openedThisRound >= phase.limit && phase.limit > 0 ? 'done' : ''}">
+            ${p.openedThisRound || 0}/${phase.limit > 0 ? phase.limit : '—'}
+          </span>
+          ${isHost() && phase.id !== 'lobby' && phase.id !== 'final' ? `<button class="exile-btn" onclick="toggleExile('${p.uid}')">${p.exiled ? 'Вернуть' : 'Изгнать'}</button>` : ''}
+          ${isHost() && phase.id.startsWith('v') && !votesRevealed ? `<button class="secondary" style="padding:4px 8px; font-size:0.7rem;" onclick="toggleRoundImmunity('${p.uid}')">${p.immuneThisVote ? 'Иммунитет ✓' : 'Иммунитет'}</button>` : ''}
+        </div>
+      </div>
+    `;
+
+    // Карты (биология, профессия и т.д.)
+    CATEGORIES.forEach(c => {
+      const st = p.stats && p.stats[c.key];
+      if (!st) return;
+      const isRevealed = st.revealed;
+      const isMyHidden = !isRevealed && p.uid === myId;
+      const isHiddenMode = !isRevealed && p.uid !== myId;
+      
+      let rowClass = 'stat-row';
+      if (isRevealed) rowClass += ' revealed';
+      if (isMyHidden) rowClass += ' secret-card';
+      if (isHiddenMode) rowClass += ' hidden-mode secret-card';
+
+      let clickAction = '';
+      if (pendingActionTarget && pendingActionTarget.pickingStatFor === p.uid && !isRevealed) {
+        clickAction = `onclick="confirmTargetStat('${p.uid}', '${c.key}')"`;
+        rowClass += ' allowed-pick';
+      } else if (p.uid === myId && idx === activeTurnIdx && roomData.turnStep === 'pick' && !isRevealed && phase.limit > 0) {
+         clickAction = `onclick="toggleSelectCard('${p.uid}', '${c.key}')"`;
+         if (pendingPicks.includes(c.key)) rowClass += ' selected-pick';
+      }
+
+      html += `
+        <div class="${rowClass}" ${clickAction}>
+          <div class="stat-label">${c.label}</div>
+          <div class="stat-value">${isRevealed ? st.value : '████████'}</div>
+        </div>
+      `;
+    });
+
+    // Карта действия
+    if (p.action) {
+      const act = p.action;
+      const isActRevealed = act.revealed || (p.uid === myId);
+      html += `
+        <div class="action-card ${act.used ? 'used' : ''}">
+          <div class="action-label">⚡ Карта действия</div>
+          <div class="action-text">${isActRevealed ? act.value : '████████'}</div>
+          ${(p.uid === myId || isHost()) && isActRevealed && !act.used ? `<button class="use-action-btn" onclick="toggleActionUsed(event, '${p.uid}')">Применить</button>` : ''}
+        </div>
+      `;
+    }
+
+    // Кнопка голосования (если сейчас фаза голосования)
+    if (phase.id.startsWith('v') && !votesRevealed && !p.exiled) {
+      const isSelected = votesObj && votesObj[myId] === p.uid;
+      const isImmune = p.immuneThisVote;
+      const disabled = isImmune || (tieCandidates.length > 0 && !tieCandidates.includes(p.uid));
+      if (p.uid !== myId) {
+        html += `<button class="vote-btn ${isSelected ? 'my-choice' : ''}" ${disabled ? 'disabled' : ''} onclick="castVote('${p.uid}')">${isImmune ? 'Иммунитет' : isSelected ? 'Ваш голос' : 'Голосовать'}</button>`;
+      }
+    }
+
+    // Показ результатов голосования
+    if (votesRevealed && phase.id.startsWith('v')) {
+       // ... логика подсчета голосов для отображения в карточке (по желанию)
+    }
+
+    card.innerHTML = html;
+    container.appendChild(card);
+  });
+}
 function renderAll() {
   if (!roomData) return;
   if (!roomData.players) roomData.players = {};
@@ -3213,6 +3382,30 @@ function renderAll() {
   renderPlayersTable();
 }
   function renderPlayersTable() {
+  console.log("Рендер. Текущий режим:", settings ? settings.viewMode : "settings не найдены");
+  // === ПРОВЕРКА РЕЖИМА ОТОБРАЖЕНИЯ (ТАБЛИЦА ИЛИ КАРТОЧКИ) ===
+  const tableContainer = document.getElementById('tableView');
+  const cardsContainer = document.getElementById('cardsView');
+  
+  if (typeof settings !== 'undefined' && settings.viewMode === 'cards') {
+    if (tableContainer) tableContainer.style.display = 'none';
+    if (cardsContainer) {
+      cardsContainer.style.display = 'grid';
+      // Вызываем функцию отрисовки карточек
+      if (typeof renderCardsView === 'function') {
+        const list = getSortedPlayers();
+        const phase = PHASES[roomData.phaseIdx || 0];
+        renderCardsView(list, phase, roomData.activeTurnIdx || 0, roomData.votes || {});
+      }
+    }
+    return; // Выходим, таблицу не рисуем
+  } else {
+    if (tableContainer) tableContainer.style.display = 'block';
+    if (cardsContainer) cardsContainer.style.display = 'none';
+  }
+  // ==========================================================
+
+  // Ваш существующий код пошел дальше:
   const thead = document.getElementById('playersThead');
   const tbody = document.getElementById('playersTbody');
   const list = getSortedPlayers();
@@ -3442,6 +3635,84 @@ function renderAll() {
     tbody.appendChild(tr);
   });
 }
+// ==========================================
+// НАСТРОЙКИ ИНТЕРФЕЙСА
+// ==========================================
+
+// Загрузка сохраненных настроек при старте
+let settings = JSON.parse(localStorage.getItem('bunker_ui_settings')) || {
+  viewMode: 'table', // 'table' или 'cards'
+  maxWidth: 1400,
+  fontSize: 0.85
+};
+
+function applySettings() {
+  // Применяем ширину
+  document.querySelectorAll('header, .top-section, .cycle-bar, .table-responsive, .players-grid').forEach(el => {
+    el.style.maxWidth = settings.maxWidth + 'px';
+  });
+  document.getElementById('widthSlider').value = settings.maxWidth;
+  document.getElementById('widthLabel').textContent = settings.maxWidth + 'px';
+
+  // Применяем размер шрифта (через CSS переменную)
+  document.documentElement.style.setProperty('--base-font-size', settings.fontSize + 'rem');
+  document.getElementById('fontSizeSlider').value = settings.fontSize;
+  document.getElementById('fontSizeLabel').textContent = settings.fontSize + 'rem';
+
+  // Переключаем вид
+  const tableContainer = document.querySelector('.table-responsive');
+  const cardsContainer = document.querySelector('.players-grid');
+  
+  if (settings.viewMode === 'table') {
+    if (tableContainer) tableContainer.style.display = 'block';
+    if (cardsContainer) cardsContainer.style.display = 'none';
+    document.getElementById('btnViewTable').classList.add('primary');
+    document.getElementById('btnViewTable').classList.remove('secondary');
+    document.getElementById('btnViewCards').classList.add('secondary');
+    document.getElementById('btnViewCards').classList.remove('primary');
+  } else {
+    if (tableContainer) tableContainer.style.display = 'none';
+    if (cardsContainer) cardsContainer.style.display = 'grid';
+    document.getElementById('btnViewCards').classList.add('primary');
+    document.getElementById('btnViewCards').classList.remove('secondary');
+    document.getElementById('btnViewTable').classList.add('secondary');
+    document.getElementById('btnViewTable').classList.remove('primary');
+  }
+
+  // Перерисовываем интерфейс под новые настройки
+  if (typeof renderAll === 'function' && roomData) {
+    renderAll();
+  }
+}
+
+function openSettings() {
+  document.getElementById('settingsModal').style.display = 'flex';
+}
+
+function closeSettings() {
+  document.getElementById('settingsModal').style.display = 'none';
+  localStorage.setItem('bunker_ui_settings', JSON.stringify(settings));
+}
+
+function setViewMode(mode) {
+  settings.viewMode = mode;
+  applySettings();
+}
+
+function updateWidth(val) {
+  settings.maxWidth = parseInt(val);
+  applySettings();
+}
+
+function updateFontSize(val) {
+  settings.fontSize = parseFloat(val);
+  applySettings();
+}
+
+// Применяем настройки при загрузке страницы
+document.addEventListener('DOMContentLoaded', () => {
+    applySettings();
+});
 </script>
 </body>
 </html>
