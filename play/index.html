@@ -576,18 +576,27 @@
     border-color: rgba(246, 173, 85, 0.3);
   }
 
-  /* ЯРКАЯ подсветка, когда карту МОЖНО выбрать (ваш ход) */
+  /* 4. Подсветка, когда карту МОЖНО выбрать (ваш ход) */
   .stat-row.allowed-pick {
-    border-color: #d69e2e !important; /* Яркая золотая рамка */
-    box-shadow: inset 0 0 8px rgba(214, 158, 46, 0.25);
+    border: 2px solid #f6ad55 !important; /* Яркая золотая рамка */
+    box-shadow: 0 0 12px rgba(246, 173, 85, 0.5) !important; /* Золотое свечение */
     cursor: pointer;
+    animation: pulse-gold 2s infinite; /* Легкая пульсация, чтобы привлекать внимание */
   }
 
-  /* ЗЕЛЕНАЯ подсветка, когда карта ВЫБРАНА для вскрытия */
+  /* Анимация пульсации для доступных карт */
+  @keyframes pulse-gold {
+    0% { box-shadow: 0 0 8px rgba(246, 173, 85, 0.3) !important; }
+    50% { box-shadow: 0 0 16px rgba(246, 173, 85, 0.7) !important; }
+    100% { box-shadow: 0 0 8px rgba(246, 173, 85, 0.3) !important; }
+  }
+
+  /* 5. Подсветка, когда карта ВЫБРАНА (зеленая) */
   .stat-row.selected-pick {
-    background: #1b382b !important; /* Перебиваем золотой фон на зеленый */
+    background: rgba(72, 187, 120, 0.2) !important;
     border: 2px solid #48bb78 !important;
-    box-shadow: 0 0 12px rgba(72, 187, 120, 0.35);
+    box-shadow: 0 0 12px rgba(72, 187, 120, 0.5) !important;
+    animation: none !important; /* Убираем пульсацию, так как выбор уже сделан */
   }
   
 /* Чужая закрытая карта (размытая) */
@@ -3236,22 +3245,26 @@ function renderCardsView(list, phase, activeTurnIdx, votesObj) {
       
       let rowClass = 'stat-row';
       
-      // Присваиваем классы в точности как в таблице
       if (isRevealed) rowClass += ' revealed';
       if (isMyHidden) rowClass += ' my-hidden-card';
       if (isHiddenMode) rowClass += ' hidden-mode';
 
       let clickAction = '';
+      
+      // Если сейчас ваш ход и карта доступна для выбора
       if (pendingActionTarget && pendingActionTarget.pickingStatFor === p.uid && !isRevealed) {
         clickAction = `onclick="confirmTargetStat('${p.uid}', '${c.key}')"`;
         rowClass += ' allowed-pick';
       } else if (p.uid === myId && idx === activeTurnIdx && roomData.turnStep === 'pick' && !isRevealed && phase.limit > 0) {
          clickAction = `onclick="toggleSelectCard('${p.uid}', '${c.key}')"`;
-         rowClass += ' allowed-pick'; // Добавляем золотую рамку для выбора
-         if (pendingPicks.includes(c.key)) rowClass += ' selected-pick'; // Если выбрано — зеленую
+         
+         // ВАЖНО: добавляем класс allowed-pick для яркой рамки
+         rowClass += ' allowed-pick'; 
+         
+         // Если карта уже выбрана — добавляем selected-pick
+         if (pendingPicks.includes(c.key)) rowClass += ' selected-pick';
       }
 
-      // Если карта вскрыта ИЛИ это ваша карта — показываем текст
       const valueToShow = (isRevealed || isMyHidden) ? st.value : '████████';
 
       html += `
