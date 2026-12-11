@@ -248,6 +248,8 @@
           workingPack = JSON.parse(JSON.stringify(CLASSIC_PACK));
         } else if (val === 'fantasy') {
           workingPack = JSON.parse(JSON.stringify(FANTASY_PACK));
+        } else if (val === 'newyear') {
+          workingPack = JSON.parse(JSON.stringify(NewYearsMadness));
         } else if (val === 'custom') {
         const saved = localStorage.getItem('bunker_custom_pack');
         if (saved) {
