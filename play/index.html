@@ -38,7 +38,7 @@
   header {
     max-width: 1400px; margin: 0 auto 20px;
     display: flex; flex-wrap: wrap; gap: 15px; justify-content: space-between; align-items: center;
-    background: var(--card-bg); padding: 15px 20px; border-radius: 12px; border: 1px solid var(--border);
+    background: var(--card-bg); padding: 15px 60px; border-radius: 12px; border: 1px solid var(--border);
   }
   h1 { font-size: 1.4rem; color: var(--accent); letter-spacing: 1px; }
   .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
@@ -629,16 +629,9 @@
     <button class="secondary host-only" onclick="fillWithBots()">🤖 +Боты до 8</button>
     <button id="btnPreloadAi" class="btn-secondary" onclick="preloadWebLlmModel()" title="Загрузить нейросеть в видеопамять заранее во время игры">⚡ Подготовить ИИ заранее</button>
     <button class="secondary host-only" onclick="removeAllBots()">🧹 Убрать ботов</button>
+    <button class="secondary" onclick="openSettings()" title="Настройки интерфейса">⚙️ Настройки</button>
   </div>
 </header> <!-- Ваш существующий код -->
-
-<!-- ВСТАВЛЯЕМ СЮДА НОВЫЙ КОД НАСТРОЕК -->
-<!-- Кнопка вызова настроек -->
-<div style="max-width: 1400px; margin: 0 auto 15px; display: flex; justify-content: flex-end;">
-    <button class="secondary" onclick="openSettings()" style="display: flex; align-items: center; gap: 8px; font-size: 0.9rem;">
-        ⚙️ Настройки интерфейса
-    </button>
-</div>
 
 <!-- Модальное окно настроек -->
 <div id="settingsModal" class="editor-modal" style="z-index: 3000;">
@@ -3647,12 +3640,18 @@ let settings = JSON.parse(localStorage.getItem('bunker_ui_settings')) || {
 };
 
 function applySettings() {
-  // Применяем ширину
-  document.querySelectorAll('header, .top-section, .cycle-bar, .table-responsive, .players-grid').forEach(el => {
+  // Применяем ширину ТОЛЬКО для блоков с игроками и раундами
+  document.querySelectorAll('.cycle-bar, .table-responsive, .players-grid').forEach(el => {
     el.style.maxWidth = settings.maxWidth + 'px';
   });
-  document.getElementById('widthSlider').value = settings.maxWidth;
-  document.getElementById('widthLabel').textContent = settings.maxWidth + 'px';
+  
+  // Убираем ограничение ширины у шапки, чтобы она всегда была на всю ширину (или по своим стилям)
+  const header = document.querySelector('header');
+  if (header) header.style.maxWidth = ''; // Сбрасываем, чтобы вернулось стандартное значение из CSS
+  
+  // Убираем ограничение у блока катастрофы и бункера
+  const topSection = document.querySelector('.top-section');
+  if (topSection) topSection.style.maxWidth = '';
 
   // Применяем размер шрифта (через CSS переменную)
   document.documentElement.style.setProperty('--base-font-size', settings.fontSize + 'rem');
