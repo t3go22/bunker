@@ -690,6 +690,25 @@
       <option value="newyear">🎄 Новогоднее безумие</option>
       <option value="custom">🛠 Пак: Мой сохранённый (из Конструктора)</option>
     </select>
+        <!-- НАСТРОЙКИ ИГРЫ (В ЛОББИ) -->
+    <div style="background: rgba(0,0,0,0.2); border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin: 5px 0 10px; text-align: left;">
+      <div style="font-size: 0.85rem; color: var(--muted); margin-bottom: 8px; font-weight: bold;">⚙️ Правила игры (для хоста):</div>
+      
+      <label style="display: flex; align-items: center; gap: 8px; font-size: 0.9rem; cursor: pointer; margin-bottom: 6px;">
+        <input type="checkbox" id="settingTrauma" checked style="width: auto; cursor: pointer;">
+        <span>Учитывать стресс и панику</span>
+      </label>
+      
+      <label style="display: flex; align-items: center; gap: 8px; font-size: 0.9rem; cursor: pointer; margin-bottom: 6px;">
+        <input type="checkbox" id="settingRepro" checked style="width: auto; cursor: pointer;">
+        <span>Учитывать демографию (детей/пары)</span>
+      </label>
+      
+      <label style="display: flex; align-items: center; gap: 8px; font-size: 0.9rem; cursor: pointer;">
+        <input type="checkbox" id="settingRandomBunker" style="width: auto; cursor: pointer;">
+        <span>Случайный бункер (без ручного реролла)</span>
+      </label>
+    </div>
     <button class="primary" style="padding: 12px;" onclick="createRoom()">Создать новую комнату</button>
     <div class="lobby-divider">— ИЛИ ВОЙТИ В ГОТОВУЮ —</div>
     <div class="join-row">
@@ -778,7 +797,7 @@
     <div>
       <div class="catastrophe-header">
         <span class="catastrophe-title" id="catTitle">Сценарий</span>
-        <button class="secondary host-only" onclick="hostNextCatastrophe()">🔄 Другой сценарий</button>
+        <button class="secondary host-only" id="btnRerollCat" onclick="hostNextCatastrophe()">🔄 Другой сценарий</button>
 
       </div>
       <div class="catastrophe-text" id="catText"></div>
@@ -788,7 +807,7 @@
   <div class="bunker-box">
     <div class="bunker-header">
       <span class="bunker-title">🛡️ Оснащение и состояние Бункера</span>
-      <button class="secondary host-only" onclick="hostGenerateBunker()">🔄 Обновить бункер</button>
+      <button class="secondary host-only" id="btnRerollBunker" onclick="hostGenerateBunker()">🔄 Обновить бункер</button>
     </div>
     <div class="bunker-grid" id="bunkerGrid"></div>
   </div>
@@ -1044,6 +1063,12 @@ async function dbSaveRoom(code, state, isNew = false) {
 async function createRoom() {
   const nick = document.getElementById('nickInput').value.trim() || 'Хост';
   localStorage.setItem('bunker_nick', nick);
+    // Считываем настройки
+  const gameSettings = {
+    useTrauma: document.getElementById('settingTrauma').checked,
+    useRepro: document.getElementById('settingRepro').checked,
+    randomBunker: document.getElementById('settingRandomBunker').checked
+  };
   const btn = document.querySelector('button[onclick="createRoom()"]');
   btn.textContent = 'Создание...';
   btn.disabled = true;
@@ -1057,6 +1082,7 @@ async function createRoom() {
     });
     const initialState = {
       hostId: myId,
+      settings: gameSettings,
       catIndex: 0,
       bunker: initBunker,
       phaseIdx: 0,
@@ -2654,6 +2680,9 @@ function calculateFinalOutcome() {
   const survivors = getSortedPlayers().filter(p => !p.exiled);
   if (!survivors.length) return '';
 
+    // Читаем настройки из комнаты (если их нет, считаем что всё включено)
+  const useTrauma = roomData.settings ? roomData.settings.useTrauma : true;
+  const useRepro = roomData.settings ? roomData.settings.useRepro : true;
   let chance = 60;
   const notes = [];
 
@@ -2669,8 +2698,9 @@ function calculateFinalOutcome() {
     notes.push('✅ Психолог в бункере стабилизирует коллектив и помогает детям (+20%)');
   }
 
-   const needsRepro = cat && (cat.needReproduction === true || /требуется продолжение рода|продолжение рода/i.test(cat.text || ''));
-  if (needsRepro) {
+  const needsRepro = cat && (cat.needReproduction === true || /требуется продолжение рода|продолжение рода/i.test(cat.text || ''));
+  
+  if (needsRepro && useRepro) {
     const speciesPairs = {}; // { human: { M: 0, F: 0 }, beastkin: { M: 0, F: 0 } }
     let hasPotentialChildPair = false;
     
@@ -2707,8 +2737,10 @@ function calculateFinalOutcome() {
       chance -= 45;
       notes.push('💀 Провал демографии: нет совместимой разнополой пары одного биологического вида (-45%)');
     }
+  } else if (needsRepro && !useRepro) {
+    // ВОТ ЭТОТ БЛОК МЫ ДОБАВИЛИ:
+    notes.push('ℹ️ Учет демографии (продолжение рода) отключен настройками хоста. Штрафов и бонусов за детей не будет.');
   }
-
 
     // 1. Проверка психотравм у детей (порог >= 2.5)
   const traumatizedKids = survivors.filter(p => p.isChild && (p.trauma || 0) >= 2.5);
@@ -3475,6 +3507,17 @@ function renderAll() {
   document.getElementById('nextPhaseBtn').style.display = host ? '' : 'none';
   document.querySelector('button[onclick="prevPhase()"]').style.display = host ? '' : 'none';
   document.getElementById('timerStartBtn').style.display = host ? '' : 'none';
+
+  const isRandom = roomData.settings && roomData.settings.randomBunker;
+  const hostButtons = document.querySelectorAll('.host-only');
+  hostButtons.forEach(btn => {
+      // Если это кнопка смены сценария/бункера и выбран рандом — скрываем
+      if (isRandom && (btn.textContent.includes('сценарий') || btn.textContent.includes('бункер'))) {
+          btn.style.display = 'none';
+      } else {
+          btn.style.display = 'inline-block';
+      }
+  });
 
   const seats = Math.max(1, Math.floor(list.length / 2));
   const alive = aliveList.length;
